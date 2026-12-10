@@ -129,6 +129,11 @@
 }
 
 @layer utilities {
+  /* Anchor visually-hidden text to its containing block so it can never widen the page. */
+  .sr-only {
+    top: 0;
+    left: 0;
+  }
   .tabular {
     font-variant-numeric: tabular-nums;
   }
