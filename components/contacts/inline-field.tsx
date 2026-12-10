@@ -91,10 +91,10 @@ export function InlineField({
             ref={triggerRef}
             type="button"
             onClick={() => setEditing(true)}
-            aria-label={`Edit ${label.toLowerCase()}`}
             className="group -mx-2 flex min-h-9 w-[calc(100%+16px)] items-center gap-2 rounded-md px-2 text-left text-body text-text-primary hover:bg-subtle"
           >
             <span className="min-w-0 flex-1 truncate">{display}</span>
+            <span className="sr-only">, edit {label.toLowerCase()}</span>
             <Pencil className="size-4 shrink-0 text-text-secondary opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" strokeWidth={1.5} aria-hidden="true" />
           </button>
         ) : (

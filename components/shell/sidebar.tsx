@@ -71,7 +71,7 @@ export function Sidebar({
   return (
     <div className={cn("flex h-full flex-col bg-nav-bg", collapsed ? "w-sidebar-collapsed" : "w-sidebar", className)}>
       <div className={cn("flex h-16 shrink-0 items-center", collapsed ? "justify-center" : "px-6")}>
-        <Link href="/" onClick={onNavigate} aria-label="NEXORA home" className="rounded-md">
+        <Link href="/" onClick={onNavigate} className="rounded-md">
           <Logo collapsed={collapsed} />
         </Link>
       </div>
@@ -104,14 +104,17 @@ export function Sidebar({
             trigger={
               <button
                 type="button"
-                aria-label={`Account menu for ${me.name}`}
                 className={cn("flex h-12 w-full items-center gap-3 rounded-md px-2 text-left hover:bg-nav-hover", collapsed && "justify-center px-0")}
               >
                 <Avatar name={me.name} size={32} decorative />
+                {collapsed && <span className="sr-only">{me.name}, account menu</span>}
                 {!collapsed && (
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-body-sm font-medium text-nav-text-active">{me.name}</span>
-                    <span className="block truncate text-caption font-normal text-nav-label">{me.role}</span>
+                    <span className="block truncate text-caption font-normal text-nav-label">
+                      {me.role}
+                      <span className="sr-only">, account menu</span>
+                    </span>
                   </span>
                 )}
               </button>

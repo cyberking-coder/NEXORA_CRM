@@ -10,7 +10,7 @@ import { formatCount, formatDate, formatDelta, formatIdentifier, formatINR, form
 import { useQuery, useViewport } from "@/lib/hooks";
 import { chartColors } from "@/lib/tokens";
 import { cn, pluralize } from "@/lib/utils";
-import { GroupedMonthlyChart } from "@/components/charts/grouped-monthly-chart";
+import { GroupedMonthlyChart } from "@/components/charts/lazy";
 import { HBarList } from "@/components/charts/hbar-list";
 import { useCreate } from "@/components/forms/create-provider";
 import { InvoiceStatusBadge } from "@/components/ui/badge";
@@ -223,6 +223,7 @@ function FinanceBody({ data: d }: { data: FinanceData }) {
           className="xl:col-span-8"
           title="Revenue vs expenses"
           unit="₹ lakh"
+          empty={d.monthly.every((m) => m.revenue === 0 && m.expenses === 0)}
           legend={[
             { label: "Revenue", color: chartColors.revenue },
             { label: "Expenses", color: chartColors.expenses },
@@ -247,6 +248,7 @@ function FinanceBody({ data: d }: { data: FinanceData }) {
         <ChartCard
           className="xl:col-span-4"
           title="Receivables ageing"
+          empty={ageingTotal === 0}
           summary={`Unpaid balance by days past due: ${d.ageing.map((a) => `${a.bucket} ${formatINRCompact(a.amount)} across ${a.count} invoices`).join("; ")}.`}
           data={{
             columns: [{ label: "Days past due" }, { label: "Invoices", align: "right" }, { label: "Balance", align: "right" }],

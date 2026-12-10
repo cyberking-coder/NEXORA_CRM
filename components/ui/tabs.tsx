@@ -15,53 +15,40 @@ export const TabsList = forwardRef<HTMLDivElement, ComponentPropsWithoutRef<type
   return <TabsPrimitive.List ref={ref} className={cn("flex min-w-0 gap-6 overflow-x-auto border-b border-border scrollbar-thin", className)} {...props} />;
 });
 
-export const TabsTrigger = forwardRef<HTMLButtonElement, ComponentPropsWithoutRef<typeof TabsPrimitive.Trigger> & { count?: number; icon?: ReactNode }>(
-  function TabsTrigger({ className, count, children, icon, ...props }, ref) {
-    return (
-      <TabsPrimitive.Trigger
-        ref={ref}
-        className={cn(
-          "relative -mb-px inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent text-body font-medium text-text-secondary coarse:h-11",
-          "transition-colors duration-fast ease-out hover:text-text-primary",
-          "data-[state=active]:border-primary-600 data-[state=active]:text-text-primary",
-          "disabled:text-text-disabled focus-visible:outline-offset-0",
-          className,
-        )}
-        {...props}
-      >
-        {icon}
-        {children}
-        {count !== undefined && <span className="tabular text-text-secondary">({formatCount(count)})</span>}
-      </TabsPrimitive.Trigger>
-    );
-  },
-);
+export const TabsTrigger = forwardRef<HTMLButtonElement, ComponentPropsWithoutRef<typeof TabsPrimitive.Trigger> & { count?: number; icon?: ReactNode }>(function TabsTrigger(
+  { className, count, children, icon, ...props },
+  ref,
+) {
+  return (
+    <TabsPrimitive.Trigger
+      ref={ref}
+      className={cn(
+        "relative -mb-px inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent text-body font-medium text-text-secondary coarse:h-11",
+        "transition-colors duration-fast ease-out hover:text-text-primary",
+        "data-[state=active]:border-primary-600 data-[state=active]:text-text-primary",
+        "disabled:text-text-disabled focus-visible:outline-offset-0",
+        className,
+      )}
+      {...props}
+    >
+      {icon}
+      {children}
+      {count !== undefined && <span className="tabular text-text-secondary">({formatCount(count)})</span>}
+    </TabsPrimitive.Trigger>
+  );
+});
 
 /** Link-styled tab bar for URL-driven views (saved views, invoice tabs). */
-export function TabLinks<T extends string>({
-  items,
-  value,
-  onChange,
-  label,
-  className,
-  trailing,
-}: {
-  items: { value: T; label: string; count?: number }[];
-  value: T;
-  onChange: (v: T) => void;
-  label: string;
-  className?: string;
-  trailing?: ReactNode;
-}) {
+export function TabLinks<T extends string>({ items, value, onChange, label, className }: { items: { value: T; label: string; count?: number }[]; value: T; onChange: (v: T) => void; label: string; className?: string }) {
   return (
     <Tabs value={value} onValueChange={(v) => onChange(v as T)} className={className}>
       <TabsList aria-label={label}>
         {items.map((i) => (
-          <TabsTrigger key={i.value} value={i.value} count={i.count}>
+          // URL-driven: the content below is not a tab panel, so don't point at one.
+          <TabsTrigger key={i.value} value={i.value} count={i.count} aria-controls={undefined}>
             {i.label}
           </TabsTrigger>
         ))}
-        {trailing}
       </TabsList>
     </Tabs>
   );

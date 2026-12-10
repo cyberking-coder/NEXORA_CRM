@@ -1,35 +1,11 @@
 "use client";
 
 import type { ColumnDef } from "@tanstack/react-table";
-import {
-  BookmarkPlus,
-  Download,
-  ExternalLink,
-  Mail,
-  MessageCircle,
-  Phone,
-  Plus,
-  Rows3,
-  Rows4,
-  Tag,
-  Trash2,
-  Upload,
-  UserRoundPen,
-  Users,
-  ArrowRightLeft,
-} from "lucide-react";
+import { BookmarkPlus, Download, ExternalLink, Mail, MessageCircle, Phone, Plus, Rows3, Rows4, Tag, Trash2, Upload, UserRoundPen, Users, ArrowRightLeft } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import {
-  bulkUpdateContacts,
-  currentUser,
-  deleteContacts,
-  listContacts,
-  restoreContactFields,
-  restoreContacts,
-  type ContactRow,
-} from "@/lib/api";
+import { bulkUpdateContacts, currentUser, deleteContacts, listContacts, restoreContactFields, restoreContacts, type ContactRow } from "@/lib/api";
 import { downloadCsv, toCsv } from "@/lib/csv";
 import { formatCount, formatDate, formatDateTime, formatPhone, MISSING, phoneHref, whatsappHref } from "@/lib/format";
 import { useLocalStorage, useQuery, useUrlState, useViewport } from "@/lib/hooks";
@@ -44,16 +20,7 @@ import { Card } from "@/components/ui/card";
 import { ColumnSettings, type ColumnSetting } from "@/components/ui/column-settings";
 import { DataTable, MobileRowCard, TableSkeleton, type Density } from "@/components/ui/data-table";
 import { ConfirmDialog, Modal } from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Field, Input } from "@/components/ui/field";
 import { ActiveFilters, FilterChip, FilterDrawer, FilterGroup } from "@/components/ui/filters";
 import { PageHeader } from "@/components/ui/page-header";
@@ -148,10 +115,7 @@ export function ContactsView() {
   const [now, setNow] = useState(0);
   useEffect(() => setNow(Date.now()), [q.data]);
 
-  const columnsSetting = useMemo(
-    () => columnsPref ?? COLUMN_DEFAULTS.map((c) => ({ ...c, visible: viewport === "tablet" ? !TABLET_HIDDEN.has(c.id) : c.visible })),
-    [columnsPref, viewport],
-  );
+  const columnsSetting = useMemo(() => columnsPref ?? COLUMN_DEFAULTS.map((c) => ({ ...c, visible: viewport === "tablet" ? !TABLET_HIDDEN.has(c.id) : c.visible })), [columnsPref, viewport]);
 
   const data = q.data;
   const team = data?.team ?? [];
@@ -182,7 +146,6 @@ export function ContactsView() {
   }, [data, search, view, statuses, owners, sources, activity, tags, cities, companies, created, now, me.id]);
 
   const filterKey = url.params.toString();
-  const hasFilters = !!(search || statuses.length || owners.length || sources.length || activity.length || tags.length || cities.length || companies.length || created);
   const clearFilters = () => url.set({ q: null, status: null, owner: null, source: null, activity: null, tags: null, city: null, company: null, created: null });
 
   // ── Mutations ──
@@ -483,7 +446,9 @@ export function ContactsView() {
           cities={cities}
           companies={companies}
           created={created}
-          cityOptions={Array.from(new Set((data?.contacts ?? []).map((c) => c.city).filter((c): c is string => !!c))).sort().map((c) => ({ value: c, label: c }))}
+          cityOptions={Array.from(new Set((data?.contacts ?? []).map((c) => c.city).filter((c): c is string => !!c)))
+            .sort()
+            .map((c) => ({ value: c, label: c }))}
           companyOptions={(data?.companies ?? []).map((c) => ({ value: c.id, label: c.name }))}
           onApply={(v) => url.set(v)}
         />
@@ -533,21 +498,23 @@ export function ContactsView() {
         }}
         className="mb-4"
       >
-        <TabsList aria-label="Saved views">
-          {BUILT_IN_VIEWS.map((v) => (
-            <TabsTrigger key={v.id} value={v.id} count={data ? viewCounts[v.id] : undefined}>
-              {v.label}
-            </TabsTrigger>
-          ))}
-          {savedViews.map((v) => (
-            <TabsTrigger key={v.id} value={v.id}>
-              {v.label}
-            </TabsTrigger>
-          ))}
-          <Button variant="ghost" size="sm" className="my-1 shrink-0" icon={<BookmarkPlus strokeWidth={1.5} aria-hidden="true" />} onClick={() => setSaveViewOpen(true)}>
+        <div className="flex items-end gap-2 border-b border-border">
+          <TabsList aria-label="Saved views" className="flex-1 border-b-0">
+            {BUILT_IN_VIEWS.map((v) => (
+              <TabsTrigger key={v.id} value={v.id} aria-controls={undefined} count={data ? viewCounts[v.id] : undefined}>
+                {v.label}
+              </TabsTrigger>
+            ))}
+            {savedViews.map((v) => (
+              <TabsTrigger key={v.id} value={v.id} aria-controls={undefined}>
+                {v.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          <Button variant="ghost" size="sm" className="mb-1 shrink-0" icon={<BookmarkPlus strokeWidth={1.5} aria-hidden="true" />} onClick={() => setSaveViewOpen(true)}>
             Save view
           </Button>
-        </TabsList>
+        </div>
       </Tabs>
 
       <Card>
@@ -594,7 +561,9 @@ export function ContactsView() {
             mobileCard={(c) => (
               <MobileRowCard href={`/contacts/${c.id}`} leading={<Avatar name={c.name} size={40} decorative />} primary={c.name} secondary={c.companyName ?? c.email} value={<ContactStatusBadge status={c.status} />} />
             )}
-            empty={<FilteredEmpty query={search || undefined} onClear={() => url.set({ q: null, status: null, owner: null, source: null, activity: null, tags: null, city: null, company: null, created: null, view: null })} />}
+            empty={
+              <FilteredEmpty query={search || undefined} onClear={() => url.set({ q: null, status: null, owner: null, source: null, activity: null, tags: null, city: null, company: null, created: null, view: null })} />
+            }
           />
         )}
       </Card>
@@ -695,4 +664,3 @@ function MoreFilters({
     </FilterDrawer>
   );
 }
-

@@ -44,8 +44,9 @@ export function UserAvatarButton() {
   return (
     <UserMenu
       trigger={
-        <button type="button" aria-label={`Account menu for ${me.name}`} className="inline-flex size-10 items-center justify-center rounded-full hover:bg-subtle coarse:size-11">
+        <button type="button" className="inline-flex size-10 items-center justify-center rounded-full hover:bg-subtle coarse:size-11">
           <Avatar name={me.name} size={32} decorative />
+          <span className="sr-only">{me.name}, account menu</span>
         </button>
       }
     />

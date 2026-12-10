@@ -26,6 +26,7 @@ export function ChartCard({
   footer,
   className,
   headerAction,
+  empty,
 }: {
   title: string;
   unit?: string;
@@ -38,6 +39,8 @@ export function ChartCard({
   footer?: ReactNode;
   className?: string;
   headerAction?: ReactNode;
+  /** The chart has no data and children is an empty state (with real controls): don't wrap it as an image. */
+  empty?: boolean;
 }) {
   const [showTable, setShowTable] = useState(false);
   const id = useId();
@@ -49,9 +52,17 @@ export function ChartCard({
         </h2>
         <div className="flex items-center gap-2">
           {headerAction}
-          <Button variant="ghost" size="sm" aria-pressed={showTable} onClick={() => setShowTable((s) => !s)} icon={showTable ? <ChartColumn strokeWidth={1.5} aria-hidden="true" /> : <Table2 strokeWidth={1.5} aria-hidden="true" />}>
-            {showTable ? "View chart" : "View data"}
-          </Button>
+          {!empty && (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-pressed={showTable}
+              onClick={() => setShowTable((s) => !s)}
+              icon={showTable ? <ChartColumn strokeWidth={1.5} aria-hidden="true" /> : <Table2 strokeWidth={1.5} aria-hidden="true" />}
+            >
+              {showTable ? "View chart" : "View data"}
+            </Button>
+          )}
         </div>
       </div>
       {(controls || legend || unit) && (
@@ -74,7 +85,7 @@ export function ChartCard({
       )}
       <div className="flex-1 px-2 pb-4 pt-2 sm:px-3 sm:pb-5">
         {showTable ? (
-          <div className="max-h-72 overflow-auto px-2 scrollbar-thin">
+          <div className="max-h-72 overflow-auto px-2 scrollbar-thin" tabIndex={0} role="region" aria-label={`${title} data`}>
             <table className="w-full text-body-sm">
               <caption className="sr-only">{title} data</caption>
               <thead>
@@ -99,6 +110,8 @@ export function ChartCard({
               </tbody>
             </table>
           </div>
+        ) : empty ? (
+          <div>{children}</div>
         ) : (
           <figure role="img" aria-label={summary} className="m-0">
             {children}

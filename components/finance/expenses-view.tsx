@@ -5,7 +5,7 @@ import { getFinance } from "@/lib/api";
 import { formatINR, formatINRCompact, formatMonth, formatPercent } from "@/lib/format";
 import { useQuery } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
-import { MonthlyBarChart } from "@/components/charts/monthly-bar-chart";
+import { MonthlyBarChart } from "@/components/charts/lazy";
 import { Card, CardHeader } from "@/components/ui/card";
 import { ChartCard, ChartSkeleton } from "@/components/ui/chart-card";
 import { PageHeader } from "@/components/ui/page-header";
@@ -52,7 +52,7 @@ export function ExpensesView() {
           </ChartCard>
           <Card>
             <CardHeader title="Monthly summary" />
-            <div className="relative overflow-x-auto px-1 pb-2 scrollbar-thin">
+            <div className="relative overflow-x-auto px-1 pb-2 scrollbar-thin" tabIndex={0} role="region" aria-label="Monthly summary table">
               <table className="w-full min-w-[560px] text-body-sm">
                 <caption className="sr-only">Revenue, expenses and margin by month</caption>
                 <thead>

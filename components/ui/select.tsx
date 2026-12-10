@@ -2,7 +2,7 @@
 
 import { Command } from "cmdk";
 import { Check, ChevronDown, X } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { inputBase, useField } from "./field";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
@@ -99,6 +99,7 @@ export function Select<T extends string>({
 }) {
   const [open, setOpen] = useState(false);
   const field = useField();
+  const listId = useId();
   const current = options.find((o) => o.value === value);
   return (
     <Popover
@@ -111,6 +112,9 @@ export function Select<T extends string>({
       <PopoverTrigger asChild disabled={disabled}>
         <button
           type="button"
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={open ? listId : undefined}
           id={field?.id}
           aria-label={field ? undefined : label}
           aria-describedby={field?.describedBy}
@@ -129,7 +133,7 @@ export function Select<T extends string>({
           <ChevronDown className="size-4 shrink-0 text-text-secondary" strokeWidth={1.5} aria-hidden="true" />
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-[var(--radix-popover-trigger-width)] min-w-56 p-0">
+      <PopoverContent id={listId} className="w-[var(--radix-popover-trigger-width)] min-w-56 p-0">
         <OptionList
           label={label ?? "Options"}
           options={options}

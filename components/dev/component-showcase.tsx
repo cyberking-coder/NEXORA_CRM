@@ -120,7 +120,7 @@ export function ComponentShowcase() {
             <label className="flex items-center gap-2 text-body">
               <Checkbox checked={checked} onCheckedChange={(v) => setChecked(!!v)} /> Send a copy to me
             </label>
-            <label className="flex items-center gap-2 text-body text-text-disabled">
+            <label className="flex items-center gap-2 text-body text-text-secondary">
               <Checkbox disabled /> Disabled option
             </label>
             <Switch label="Compare to previous period" defaultChecked />
@@ -181,13 +181,13 @@ export function ComponentShowcase() {
       <Section title="Tabs">
         <Tabs defaultValue="activity">
           <TabsList aria-label="Example tabs">
-            <TabsTrigger value="activity" count={24}>
+            <TabsTrigger value="activity" count={24} aria-controls={undefined}>
               Activity
             </TabsTrigger>
-            <TabsTrigger value="notes" count={3}>
+            <TabsTrigger value="notes" count={3} aria-controls={undefined}>
               Notes
             </TabsTrigger>
-            <TabsTrigger value="docs" disabled>
+            <TabsTrigger value="docs" disabled aria-controls={undefined}>
               Documents
             </TabsTrigger>
           </TabsList>

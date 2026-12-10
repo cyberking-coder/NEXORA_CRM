@@ -39,6 +39,7 @@ export const DealCardBody = forwardRef<HTMLDivElement, CardBodyProps & { classNa
         <p className="line-clamp-2 min-w-0 flex-1 text-h3 text-text-primary">{deal.name}</p>
         <div className={cn("flex shrink-0 items-center", withMenu && "pr-7")}>
           <PriorityBadge priority={deal.priority} />
+          <span className="sr-only"> priority,</span>
         </div>
       </div>
       <p className="truncate text-body-sm text-text-secondary" title={deal.companyName ?? deal.contactName}>
@@ -48,14 +49,13 @@ export const DealCardBody = forwardRef<HTMLDivElement, CardBodyProps & { classNa
       <div className="flex items-center justify-between gap-2">
         <span className="text-h3 text-text-primary tabular">{formatINR(deal.value)}</span>
         <span className="flex min-w-0 items-center gap-2">
-          <span
-            aria-label={close.label}
-            className={cn("truncate text-caption font-medium tabular", close.tone === "past" ? "text-danger-fg" : close.tone === "soon" ? "text-warning-fg" : "text-text-secondary")}
-          >
-            {close.text}
+          <span className={cn("truncate text-caption font-medium tabular", close.tone === "past" ? "text-danger-fg" : close.tone === "soon" ? "text-warning-fg" : "text-text-secondary")}>
+            <span aria-hidden="true">{close.text}</span>
+            <span className="sr-only">, {close.label}</span>
           </span>
           <Tooltip content={deal.ownerName}>
             <span>
+              <span className="sr-only">, owner </span>
               <Avatar name={deal.ownerName} size={24} />
             </span>
           </Tooltip>
@@ -134,7 +134,6 @@ export function SortableDealCard({
           aria-roledescription="Draggable deal"
           aria-describedby="kanban-instructions"
           aria-pressed={picked || undefined}
-          aria-label={`${deal.name}, ${deal.companyName ?? deal.contactName}, ${formatINR(deal.value)}, ${deal.priority} priority, ${closeDateInfo(deal.closeDate, deal.stage).label}, owner ${deal.ownerName}`}
           onKeyDown={onKeyDown}
           onClick={onOpen}
           className={cn(

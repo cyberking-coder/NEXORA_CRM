@@ -9,10 +9,11 @@ import { useQuery } from "@/lib/hooks";
 import { DEAL_STAGE_LABEL } from "@/lib/types";
 import { cn, firstName } from "@/lib/utils";
 import { HBarList } from "@/components/charts/hbar-list";
-import { MonthlyBarChart, SERIES_COLOR, SERIES_LABEL, type Series } from "@/components/charts/monthly-bar-chart";
+import { MonthlyBarChart } from "@/components/charts/lazy";
+import { SERIES_COLOR, SERIES_LABEL, type Series } from "@/components/charts/series";
 import { useCreate } from "@/components/forms/create-provider";
 import { CreateMenu } from "@/components/shell/create-menu";
-import { ActivityTimeline, TimelineSkeleton } from "@/components/ui/activity-timeline";
+import { ActivityTimeline } from "@/components/ui/activity-timeline";
 import { Avatar } from "@/components/ui/avatar";
 import { InvoiceStatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -65,7 +66,7 @@ export function DashboardView() {
           </>
         }
       />
-      <div className="fixed bottom-20 right-4 z-20 sm:hidden">
+      <div className="fixed bottom-fab right-4 z-20 sm:hidden">
         <CreateMenu variant="primary" fab />
       </div>
 
@@ -185,6 +186,7 @@ function DashboardGrid({ data, loading, showSkeleton, compare }: { data?: Dashbo
           className="xl:col-span-8"
           title="Revenue analytics"
           unit="₹ lakh"
+          empty={isEmpty}
           summary={
             monthly.length
               ? `${SERIES_LABEL[series]} by month for the last ${months} months. ${formatMonth(monthly[monthly.length - 1].month, true)}: ${formatINR(monthly[monthly.length - 1][series])}.`
@@ -228,6 +230,7 @@ function DashboardGrid({ data, loading, showSkeleton, compare }: { data?: Dashbo
         <ChartCard
           className="xl:col-span-4"
           title="Sales pipeline"
+          empty={d.stages.length === 0}
           summary={`Open deals by stage: ${d.stages.map((s) => `${DEAL_STAGE_LABEL[s.stage]} ${s.count} deals, ${formatINRCompact(s.value)}`).join("; ")}.`}
           headerAction={
             <Button variant="link" size="sm" asChild>
@@ -264,6 +267,7 @@ function DashboardGrid({ data, loading, showSkeleton, compare }: { data?: Dashbo
         <ChartCard
           className="lg:col-span-5 xl:col-span-4"
           title="Lead conversion"
+          empty={funnelTop === 0}
           summary={`Lead funnel: ${d.funnel.map((f) => `${f.label} ${f.count}`).join(", ")}.`}
           data={{
             columns: [{ label: "Step" }, { label: "Count", align: "right" }, { label: "Step conversion", align: "right" }],

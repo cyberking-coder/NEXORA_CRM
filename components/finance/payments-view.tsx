@@ -4,7 +4,7 @@ import { Download, IndianRupee } from "lucide-react";
 import { useMemo } from "react";
 import { getFinance, resolveRange } from "@/lib/api";
 import { downloadCsv, toCsv } from "@/lib/csv";
-import { formatCount, formatDate, formatINR, formatINRCompact } from "@/lib/format";
+import { formatCount, formatDate, formatINRCompact } from "@/lib/format";
 import { useQuery, useViewport } from "@/lib/hooks";
 import { PAYMENT_METHODS, type PaymentMethod } from "@/lib/types";
 import { pluralize } from "@/lib/utils";

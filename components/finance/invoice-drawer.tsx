@@ -102,7 +102,7 @@ function InvoiceDrawerBody({ id }: { id: string }) {
             <h3 id="inv-items" className="mb-2 text-h3 text-text-primary">
               Line items
             </h3>
-            <div className="relative overflow-x-auto rounded-md border border-border scrollbar-thin">
+            <div className="relative overflow-x-auto rounded-md border border-border scrollbar-thin" tabIndex={0} role="region" aria-labelledby="inv-items">
               <table className="w-full min-w-[520px] text-body-sm">
                 <caption className="sr-only">Line items for {inv.number}</caption>
                 <thead className="bg-subtle text-caption text-text-secondary">
