@@ -161,6 +161,14 @@ const config: Config = {
     maxHeight: { none: "none", ...sizes, full: "100%", screen: "100vh", dvh: "100dvh" },
     size: { ...sizes, ...fractions, auto: "auto" },
     extend: {
+      padding: {
+        /** Clears the 64px mobile tab bar plus room for the floating action button. */
+        tabbar: "calc(96px + env(safe-area-inset-bottom))",
+      },
+      inset: {
+        /** Floating action button: 16px above the 64px mobile tab bar and the safe area. */
+        fab: "calc(80px + env(safe-area-inset-bottom))",
+      },
       width: {
         sidebar: v("sidebar-w"),
         "sidebar-collapsed": v("sidebar-w-collapsed"),
@@ -180,6 +188,7 @@ const config: Config = {
         "modal-md": "480px",
         "modal-lg": "640px",
         drawer: "640px",
+        "filter-drawer": "360px",
       },
       height: { topbar: v("topbar-h"), control: v("control-h") },
       minHeight: { "page-header": "56px", control: v("control-h") },

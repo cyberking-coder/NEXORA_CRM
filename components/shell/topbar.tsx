@@ -53,7 +53,7 @@ export function Topbar({ onOpenSearch, onOpenNav, showMenuButton }: { onOpenSear
 /** Mobile floating primary action, 56px, bottom-right above the tab bar (spec 10). */
 export function MobileFab({ label, icon, onClick }: { label: string; icon: React.ReactNode; onClick: () => void }) {
   return (
-    <Button variant="primary" aria-label={label} onClick={onClick} className="fixed bottom-20 right-4 z-20 size-14 rounded-full p-0 shadow-drag sm:hidden">
+    <Button variant="primary" aria-label={label} onClick={onClick} className="fixed bottom-fab right-4 z-20 size-14 rounded-full p-0 shadow-drag sm:hidden">
       {icon}
     </Button>
   );
