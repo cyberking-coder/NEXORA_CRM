@@ -40,7 +40,7 @@ import { useQuery, useViewport } from "@/lib/hooks";
 import { COMMUNICATION_TYPES, CONTACT_STATUSES, DEAL_STAGE_LABEL, LEAD_SOURCES, type ActivityType, type ContactStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useCreate } from "@/components/forms/create-provider";
-import { pushRecent } from "@/components/shell/command-palette";
+import { pushRecent } from "@/lib/recent";
 import { MobileFab } from "@/components/shell/topbar";
 import { ACTIVITY_META, ActivityTimeline, TimelineSkeleton } from "@/components/ui/activity-timeline";
 import { Avatar, CompanyMark } from "@/components/ui/avatar";

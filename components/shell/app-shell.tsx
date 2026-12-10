@@ -1,6 +1,7 @@
 "use client";
 
 import * as DialogPrimitive from "@radix-ui/react-dialog";
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { currentUser, listTasks } from "@/lib/api";
@@ -8,10 +9,12 @@ import { istDayDiff } from "@/lib/format";
 import { useLocalStorage, useQuery, useViewport } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 import { CreateProvider } from "@/components/forms/create-provider";
-import { CommandPalette } from "./command-palette";
 import { MobileTabBar } from "./mobile-tab-bar";
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
+
+// Loaded on first open (⌘K / Ctrl K or the search field): not needed to render a page.
+const CommandPalette = dynamic(() => import("./command-palette").then((m) => m.CommandPalette), { ssr: false });
 
 function NavDrawer({ open, onOpenChange, badges }: { open: boolean; onOpenChange: (o: boolean) => void; badges: { tasks?: number } }) {
   return (
@@ -37,6 +40,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [collapsedPref, setCollapsedPref] = useLocalStorage("nexora.sidebar.collapsed", false);
   const [navOpen, setNavOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [paletteUsed, setPaletteUsed] = useState(false);
+  useEffect(() => {
+    if (searchOpen) setPaletteUsed(true);
+  }, [searchOpen]);
 
   const isTablet = viewport === "tablet";
   const isMobile = viewport === "mobile";
@@ -77,13 +84,13 @@ export function AppShell({ children }: { children: ReactNode }) {
         </aside>
         <div className={cn("flex min-h-dvh min-w-0 flex-col sm:pl-[var(--sidebar-w-collapsed)]", !collapsed && "lg:pl-[var(--sidebar-w)]")}>
           <Topbar onOpenSearch={() => setSearchOpen(true)} onOpenNav={() => setNavOpen(true)} showMenuButton={isMobile || isTablet} />
-          <main id="main" tabIndex={-1} className="min-w-0 flex-1 px-4 pb-24 pt-4 focus:outline-none sm:px-6 sm:pb-6 sm:pt-6 lg:px-8 lg:pb-8 lg:pt-8">
+          <main id="main" tabIndex={-1} className="min-w-0 flex-1 px-4 pb-tabbar pt-4 focus:outline-none sm:px-6 sm:pb-6 sm:pt-6 lg:px-8 lg:pb-8 lg:pt-8">
             {children}
           </main>
         </div>
         <MobileTabBar onMore={() => setNavOpen(true)} />
         <NavDrawer open={navOpen} onOpenChange={setNavOpen} badges={badges} />
-        <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} />
+        {paletteUsed && <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} />}
       </div>
     </CreateProvider>
   );

@@ -5,9 +5,7 @@ import { formatINR, formatLakhAxis, formatMonth } from "@/lib/format";
 import { chartAxisTick, chartColors } from "@/lib/tokens";
 import { ChartTooltip } from "./chart-tooltip";
 
-export type Series = "revenue" | "expenses" | "profit";
-export const SERIES_LABEL: Record<Series, string> = { revenue: "Revenue", expenses: "Expenses", profit: "Profit" };
-export const SERIES_COLOR: Record<Series, string> = { revenue: chartColors.revenue, expenses: chartColors.expenses, profit: chartColors.profit };
+import { SERIES_COLOR, SERIES_LABEL, type Series } from "./series";
 
 /**
  * Monthly bars, one series at a time: current month in the series colour, other months tinted

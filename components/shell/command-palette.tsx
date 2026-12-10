@@ -14,21 +14,7 @@ import { InvoiceStatusBadge } from "@/components/ui/badge";
 import { Spinner } from "@/components/ui/spinner";
 import { useCreate } from "@/components/forms/create-provider";
 
-const RECENT_KEY = "nexora.recent";
-export interface RecentItem {
-  href: string;
-  label: string;
-  kind: "contact" | "deal" | "invoice";
-}
-export function pushRecent(item: RecentItem) {
-  try {
-    const list: RecentItem[] = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
-    const next = [item, ...list.filter((i) => i.href !== item.href)].slice(0, 5);
-    localStorage.setItem(RECENT_KEY, JSON.stringify(next));
-  } catch {
-    /* storage unavailable */
-  }
-}
+import { readRecent, type RecentItem } from "@/lib/recent";
 
 const groupHeading = "[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:text-caption [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-text-secondary";
 const itemCls = "flex min-h-10 cursor-pointer items-center gap-3 rounded-md px-3 text-body text-text-primary data-[selected=true]:bg-subtle coarse:min-h-11 [&_svg]:size-4 [&_svg]:text-text-secondary";
@@ -50,7 +36,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
       return;
     }
     try {
-      setRecent(JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]"));
+      setRecent(readRecent());
     } catch {
       setRecent([]);
     }
