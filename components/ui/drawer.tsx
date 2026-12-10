@@ -48,7 +48,7 @@ export function Drawer({
           {...(description ? {} : { "aria-describedby": undefined })}
           className={cn("fixed z-drawer flex flex-col bg-surface shadow-modal focus:outline-none", SIDE_CLASS[side], side !== "bottom" && widthClass, className)}
         >
-          <div className={cn("flex items-start justify-between gap-4 border-b border-divider px-5 py-4", hideHeader && "sr-only")}>
+          <div className={cn("flex items-start justify-between gap-4 border-b border-divider px-5 py-4", hideHeader && "absolute right-0 top-0 z-10 border-0 p-0 pr-3 pt-4 [&>div:first-child]:sr-only")}>
             <div className="min-w-0">
               <DialogPrimitive.Title className="text-h2 text-text-primary">{title}</DialogPrimitive.Title>
               {description && <DialogPrimitive.Description className="mt-1 text-body-sm text-text-secondary">{description}</DialogPrimitive.Description>}

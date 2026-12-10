@@ -2,10 +2,10 @@
 
 import { ArrowRight, CalendarCheck, History, Plus, Receipt } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { getDashboard, setTaskDone, type DashboardData, type DateRange, type RangeKey } from "@/lib/api";
+import { useState } from "react";
+import { getDashboard, setTaskDone, type DashboardData, type RangeKey } from "@/lib/api";
 import { formatCount, formatDate, formatDelta, formatDue, formatIdentifier, formatINR, formatINRCompact, formatMonth, formatPercent, istHour } from "@/lib/format";
-import { useQuery, useUrlState } from "@/lib/hooks";
+import { useQuery } from "@/lib/hooks";
 import { DEAL_STAGE_LABEL } from "@/lib/types";
 import { cn, firstName } from "@/lib/utils";
 import { HBarList } from "@/components/charts/hbar-list";
@@ -19,9 +19,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { ChartCard, ChartSkeleton } from "@/components/ui/chart-card";
 import { Checkbox } from "@/components/ui/checkbox";
-import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { KpiCard, KpiCardSkeleton } from "@/components/ui/kpi-card";
 import { PageHeader } from "@/components/ui/page-header";
+import { RangeControl, useUrlRange } from "@/components/ui/range-control";
 import { ProgressBar } from "@/components/ui/progress";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton, SkeletonGroup } from "@/components/ui/skeleton";
@@ -30,13 +30,6 @@ import { Switch } from "@/components/ui/switch";
 import { toast } from "@/components/ui/toast";
 import { currentUser } from "@/lib/api";
 
-const RANGE_OPTIONS: { value: RangeKey; label: string }[] = [
-  { value: "today", label: "Today" },
-  { value: "7d", label: "7 days" },
-  { value: "month", label: "This month" },
-  { value: "quarter", label: "Quarter" },
-  { value: "custom", label: "Custom" },
-];
 const SUBTITLE: Record<RangeKey, string> = {
   today: "Here’s how the business is doing today.",
   "7d": "Here’s how the business did over the last 7 days.",
@@ -51,11 +44,9 @@ function greeting() {
 }
 
 export function DashboardView() {
-  const url = useUrlState();
-  const rangeKey = (url.get("range") as RangeKey) || "month";
-  const range: DateRange = useMemo(() => ({ key: rangeKey, from: url.get("from") ?? undefined, to: url.get("to") ?? undefined }), [rangeKey, url]);
+  const { range, url } = useUrlRange();
+  const rangeKey = range.key;
   const compare = url.get("compare") !== "0";
-  const [customOpen, setCustomOpen] = useState(false);
   const q = useQuery(`dashboard:${JSON.stringify(range)}`, () => getDashboard(range));
   const me = currentUser();
 
@@ -66,23 +57,7 @@ export function DashboardView() {
         description={SUBTITLE[rangeKey]}
         actions={
           <>
-            <SegmentedControl
-              label="Date range"
-              options={RANGE_OPTIONS}
-              value={rangeKey}
-              onChange={(v) => {
-                if (v === "custom") setCustomOpen(true);
-                else url.set({ range: v === "month" ? null : v, from: null, to: null });
-              }}
-            />
-            {(rangeKey === "custom" || customOpen) && (
-              <DateRangePicker
-                open={customOpen}
-                onOpenChange={setCustomOpen}
-                value={{ from: range.from, to: range.to }}
-                onChange={(r) => url.set({ range: "custom", from: r.from?.slice(0, 10), to: r.to?.slice(0, 10) })}
-              />
-            )}
+            <RangeControl />
             <Switch label="Compare to previous period" checked={compare} onCheckedChange={(c) => url.set({ compare: c ? null : "0" })} />
             <div className="max-sm:hidden">
               <CreateMenu variant="primary" />

@@ -93,6 +93,7 @@ export function ConfirmDialog({
   title,
   body,
   confirmLabel,
+  cancelLabel = "Cancel",
   onConfirm,
   destructive = true,
   loading,
@@ -103,6 +104,7 @@ export function ConfirmDialog({
   title: string;
   body: ReactNode;
   confirmLabel: string;
+  cancelLabel?: string;
   onConfirm: () => void;
   destructive?: boolean;
   loading?: boolean;
@@ -119,7 +121,7 @@ export function ConfirmDialog({
       footer={
         <>
           <Button ref={cancelRef} variant="secondary" onClick={() => onOpenChange(false)} disabled={loading}>
-            Cancel
+            {cancelLabel}
           </Button>
           <Button variant={destructive ? "destructive" : "primary"} onClick={onConfirm} loading={loading}>
             {confirmLabel}
