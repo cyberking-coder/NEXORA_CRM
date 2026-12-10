@@ -1,0 +1,259 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * NEXORA design tokens (spec section 4).
+ * These CSS variables are the ONLY source of colour, radius, shadow and motion values.
+ * tailwind.config.ts maps every utility onto them; lib/tokens.ts mirrors the few values
+ * that JavaScript (charts) needs.
+ */
+:root {
+  /* 4.1 Neutrals */
+  --bg-app: #f5f6fa;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f8f9fb;
+  --border: #e4e7ee;
+  --border-strong: #cbd0da;
+  --divider: #eef0f4;
+  --text-primary: #0f172a;
+  --text-secondary: #5b6475;
+  --text-placeholder: #6b7385;
+  --text-disabled: #a0a7b5;
+
+  /* 4.2 Sidebar */
+  --nav-bg: #111936;
+  --nav-hover: #1c2547;
+  --nav-active: #1f2a55;
+  --nav-text: #c7cce0;
+  --nav-text-active: #ffffff;
+  --nav-section-label: #8890b0;
+
+  /* 4.3 Primary (indigo) */
+  --primary-50: #eef2ff;
+  --primary-100: #e0e7ff;
+  --primary-200: #c7d2fe;
+  --primary-300: #a5b4fc;
+  --primary-400: #818cf8;
+  --primary-500: #6366f1;
+  --primary-600: #4f46e5;
+  --primary-700: #4338ca;
+  --primary-800: #3730a3;
+
+  /* 4.4 Status (foreground / background) */
+  --success-fg: #15803d;
+  --success-bg: #dcfce7;
+  --warning-fg: #b54708;
+  --warning-bg: #fef0c7;
+  --danger-fg: #b42318;
+  --danger-bg: #fee4e2;
+  --info-fg: #1d4ed8;
+  --info-bg: #dbeafe;
+  --neutral-fg: #344054;
+  --neutral-bg: #eef0f4;
+
+  /* 4.5 Charts */
+  --chart-1: #4f46e5;
+  --chart-2: #0ea5e9;
+  --chart-3: #f59e0b;
+  --chart-4: #10b981;
+  --chart-5: #ec4899;
+  --chart-6: #64748b;
+
+  /* Kanban column background (spec 8.4) */
+  --kanban-column: #eef0f5;
+
+  /* 4.9 Radius */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-full: 999px;
+
+  /* 4.10 Elevation */
+  --shadow-popover: 0 4px 12px rgba(15, 23, 42, 0.08);
+  --shadow-modal: 0 16px 40px rgba(15, 23, 42, 0.16);
+  --shadow-drag: 0 8px 20px rgba(17, 25, 54, 0.12);
+  --overlay: rgba(15, 23, 42, 0.4);
+
+  /* 4.12 Motion */
+  --motion-fast: 150ms;
+  --motion-medium: 200ms;
+  --motion-slow: 250ms;
+
+  /* 4.14 Sizes */
+  --sidebar-w: 240px;
+  --sidebar-w-collapsed: 72px;
+  --topbar-h: 64px;
+  --control-h: 40px;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --control-h: 44px;
+  }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-app font-sans text-body text-text-primary antialiased;
+  }
+  /* 4.6 Focus ring on every interactive element, keyboard only */
+  :focus-visible {
+    outline: 2px solid var(--primary-400);
+    outline-offset: 2px;
+  }
+  :focus:not(:focus-visible) {
+    outline: none;
+  }
+  ::placeholder {
+    color: var(--text-placeholder);
+    opacity: 1;
+  }
+  ::selection {
+    background: var(--primary-100);
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  /* 4.7: all numbers in tables, KPIs and charts are tabular */
+  table,
+  .recharts-wrapper {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer utilities {
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+  .prose-width {
+    max-width: 70ch;
+  }
+  /* Horizontal scroll edge fade for the Kanban board */
+  .edge-fade {
+    mask-image: linear-gradient(to right, transparent 0, black 16px, black calc(100% - 24px), transparent 100%);
+  }
+}
+
+/* Skeleton shimmer, disabled for reduced motion (4.12) */
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+.skeleton {
+  background: var(--divider);
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes slide-in-right {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes slide-in-left {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes slide-in-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 100ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 100ms !important;
+    scroll-behavior: auto !important;
+  }
+  .skeleton {
+    animation: none;
+  }
+  /* No transforms: replace slide/pop animations with an opacity fade */
+  [data-animate] {
+    animation-name: fade-in !important;
+  }
+  .animate-spin {
+    animation-duration: 1s !important;
+    animation-iteration-count: infinite !important;
+  }
+}
+
+/* Recharts: keep keyboard focus visible on chart surfaces */
+.recharts-surface:focus {
+  outline: none;
+}
+
+/* react-day-picker (calendar) — mapped onto tokens */
+.rdp-root {
+  --rdp-accent-color: var(--primary-600);
+  --rdp-accent-background-color: var(--primary-50);
+  --rdp-range_middle-background-color: var(--primary-50);
+  --rdp-range_middle-color: var(--primary-800);
+  --rdp-range_start-color: var(--bg-surface);
+  --rdp-range_end-color: var(--bg-surface);
+  --rdp-range_start-date-background-color: var(--primary-600);
+  --rdp-range_end-date-background-color: var(--primary-600);
+  --rdp-today-color: var(--primary-600);
+  --rdp-day-height: 36px;
+  --rdp-day-width: 36px;
+  --rdp-day_button-height: 36px;
+  --rdp-day_button-width: 36px;
+  --rdp-day_button-border-radius: var(--radius-md);
+  --rdp-selected-border: 2px solid var(--primary-600);
+  --rdp-nav-height: 36px;
+  --rdp-nav_button-height: 36px;
+  --rdp-nav_button-width: 36px;
+  font-size: 13px;
+}
