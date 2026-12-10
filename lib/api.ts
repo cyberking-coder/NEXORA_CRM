@@ -887,6 +887,33 @@ export function sendReminder(id: ID, channel: "whatsapp" | "email") {
   });
 }
 
+// ── Companies ───────────────────────────────────────────────────────────────────────────
+
+export interface CompanyRow extends Company {
+  contacts: number;
+  openDeals: number;
+  pipelineValue: number;
+  outstanding: number;
+}
+export function listCompanies(): Promise<CompanyRow[]> {
+  return query(
+    () =>
+      db.companies
+        .map((c) => {
+          const deals = db.deals.filter((d) => d.companyId === c.id && d.stage !== "won" && d.stage !== "lost");
+          return {
+            ...c,
+            contacts: db.contacts.filter((x) => x.companyId === c.id).length,
+            openDeals: deals.length,
+            pipelineValue: deals.reduce((s, d) => s + d.value, 0),
+            outstanding: db.invoices.filter((i) => i.companyId === c.id && i.status !== "Draft").reduce((s, i) => s + invoiceTotals(i).balance, 0),
+          };
+        })
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    () => [],
+  );
+}
+
 // ── Tasks ───────────────────────────────────────────────────────────────────────────────
 
 export function listTasks(): Promise<TaskItem[]> {
