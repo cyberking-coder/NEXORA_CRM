@@ -11,7 +11,7 @@
  *   ?fail=1           mutations reject (rollback / error toasts)
  */
 import * as db from "@/lib/mock/seed";
-import { isInvoiceOverdue, NOW } from "@/lib/mock/seed";
+import { NOW } from "@/lib/mock/seed";
 import {
   DEAL_STAGE_PROBABILITY,
   invoiceTotals,
@@ -38,6 +38,7 @@ import {
   type Ticket,
   type AppNotification,
 } from "@/lib/types";
+import { istDayDiff } from "@/lib/format";
 import { sleep } from "@/lib/utils";
 
 // ── Errors and QA overrides ─────────────────────────────────────────────────────────────
@@ -216,14 +217,17 @@ export interface InvoiceRow extends Invoice, InvoiceTotals {
 }
 function toInvoiceRow(inv: Invoice): InvoiceRow {
   const totals = invoiceTotals(inv);
-  const overdue = isInvoiceOverdue(inv, now()) || (inv.status === "Sent" && Date.parse(inv.dueDate) < now());
+  // Overdue from the day after the due date (IST), never on the due date itself.
+  const pastDue = istDayDiff(inv.dueDate, now()) > 0;
+  const awaiting = inv.status === "Sent" || inv.status === "Overdue" || inv.status === "Partially paid";
+  const overdue = awaiting && pastDue;
   const contact = byId(db.contacts, inv.contactId);
   return {
     ...inv,
     ...totals,
     customerName: contact?.name ?? "Unknown",
     companyName: byId(db.companies, inv.companyId)?.name ?? null,
-    displayStatus: inv.status === "Sent" && overdue ? "Overdue" : inv.status,
+    displayStatus: inv.status === "Partially paid" ? inv.status : awaiting ? (overdue ? "Overdue" : "Sent") : inv.status,
     isOverdue: overdue && totals.balance > 0,
   };
 }
@@ -703,7 +707,8 @@ export function getFinance(range: DateRange): Promise<FinanceData> {
       const open = rows.filter((i) => i.balance > 0 && i.status !== "Draft" && i.status !== "Cancelled");
       const overdueRows = open.filter((i) => i.isOverdue);
       const ageingBuckets = [
-        { bucket: "0–30 days", min: 0, max: 30 },
+        { bucket: "Not yet due", min: -Infinity, max: -1 },
+        { bucket: "1–30 days", min: 1, max: 30 },
         { bucket: "31–60 days", min: 31, max: 60 },
         { bucket: "61–90 days", min: 61, max: 90 },
         { bucket: "90+ days", min: 91, max: Infinity },
@@ -725,8 +730,7 @@ export function getFinance(range: DateRange): Promise<FinanceData> {
         monthly: monthlyFinance(12),
         ageing: ageingBuckets.map((b) => {
           const items = open.filter((i) => {
-            const days = Math.max(0, Math.floor((t - Date.parse(i.dueDate)) / DAY));
-            const age = Date.parse(i.dueDate) > t ? 0 : days;
+            const age = i.isOverdue ? istDayDiff(i.dueDate, t) : -1;
             return age >= b.min && age <= b.max;
           });
           return { bucket: b.bucket, amount: items.reduce((s, i) => s + i.balance, 0), count: items.length };
@@ -798,6 +802,12 @@ export function recordPayment(input: RecordPaymentInput) {
   });
 }
 
+function nextInvoiceNumber(year: number) {
+  const prefix = `INV-${year}-`;
+  const max = db.invoices.reduce((m, i) => (i.number.startsWith(prefix) ? Math.max(m, Number(i.number.slice(prefix.length)) || 0) : m), 0);
+  return `${prefix}${String(max + 1).padStart(4, "0")}`;
+}
+
 export interface NewInvoiceInput {
   contactId: ID;
   issueDate: string;
@@ -812,7 +822,7 @@ export function createInvoice(input: NewInvoiceInput) {
     const year = new Date(Date.parse(input.issueDate) + 5.5 * HOUR).getUTCFullYear();
     const inv: Invoice = {
       id: newId("inv"),
-      number: `INV-${year}-${String(db.invoices.length + 1041).padStart(4, "0")}`,
+      number: nextInvoiceNumber(year),
       contactId: input.contactId,
       companyId: company?.id ?? null,
       issueDate: input.issueDate,
@@ -847,7 +857,7 @@ export function duplicateInvoice(id: ID) {
     const copy: Invoice = {
       ...structuredClone(inv),
       id: newId("inv"),
-      number: `INV-${new Date().getFullYear()}-${String(db.invoices.length + 1041).padStart(4, "0")}`,
+      number: nextInvoiceNumber(new Date(Date.now() + 5.5 * HOUR).getUTCFullYear()),
       issueDate: issue,
       dueDate: new Date(Date.now() + 15 * DAY).toISOString(),
       status: "Draft",

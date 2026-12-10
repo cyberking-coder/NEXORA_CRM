@@ -532,6 +532,20 @@ for (let monthsAgo = 13; monthsAgo >= 0; monthsAgo--) {
     invoices.push(draft);
   }
 }
+// Number invoices in issue order so INV numbers increase with the issue date, per year.
+{
+  const perYear = new Map<number, number>();
+  invoices
+    .slice()
+    .sort((a, b) => Date.parse(a.issueDate) - Date.parse(b.issueDate))
+    .forEach((inv) => {
+      const year = new Date(Date.parse(inv.issueDate) + 5.5 * HOUR).getUTCFullYear();
+      const n = (perYear.get(year) ?? 0) + 1;
+      perYear.set(year, n);
+      inv.number = `INV-${year}-${String(n).padStart(4, "0")}`;
+    });
+}
+
 // Overdue invoices that are past due but labelled "Partially paid" stay partially paid;
 // make sure partially-paid past-due invoices are flagged so the "overdue" total is right.
 export function isInvoiceOverdue(inv: Invoice, now = NOW) {
