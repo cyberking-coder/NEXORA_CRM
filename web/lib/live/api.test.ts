@@ -4,6 +4,10 @@ import liveBackend from "./api";
 describe("live backend before each module is connected", () => {
   it("fails with a clear error instead of returning data", async () => {
     await expect(liveBackend.listContacts()).rejects.toMatchObject({ code: "unavailable", details: { problem: "client.not_connected" } });
-    expect(() => liveBackend.currentUser()).toThrow(/isn't connected to the live API yet/);
+  });
+
+  it("has no signed-in person until the session loads", () => {
+    expect(() => liveBackend.currentUser()).toThrow(/sign in/);
+    expect(() => liveBackend.teamMembers()).toThrow(/sign in/);
   });
 });
