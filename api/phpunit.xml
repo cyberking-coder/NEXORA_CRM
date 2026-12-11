@@ -39,6 +39,12 @@
         <env name="API_DOCS_ENABLED" value="false"/>
         <env name="APP_DEBUG" value="false"/>
         <env name="CORS_ALLOWED_ORIGINS" value="https://app.nexora.test"/>
+        <env name="SANCTUM_STATEFUL_DOMAINS" value="app.nexora.test"/>
+        <env name="FRONTEND_URL" value="https://app.nexora.test"/>
+        <env name="GOOGLE_CLIENT_ID" value=""/>
+        <env name="GOOGLE_CLIENT_SECRET" value=""/>
+        <env name="ADMIN_IP_ALLOWLIST" value=""/>
+        <env name="REGISTRATION_ENABLED" value="true"/>
         <env name="FILESYSTEM_DISK" value="local"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
