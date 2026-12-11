@@ -1,0 +1,152 @@
+# NEXORA local stack. Production runs the same images on managed MySQL/Redis/S3 (RUNBOOK).
+#
+#   docker compose -f infra/docker-compose.yml up -d --build
+#   docker compose -f infra/docker-compose.yml exec api php artisan migrate
+#
+# API http://localhost:8000 · Mailpit http://localhost:8025 · MinIO console http://localhost:9001
+# n8n (optional): docker compose -f infra/docker-compose.yml --profile n8n up -d  → :5678
+name: nexora
+
+x-api: &api
+  build:
+    context: ..
+    dockerfile: infra/docker/php/Dockerfile
+    target: app
+  env_file: ../api/.env
+  environment:
+    DB_HOST: mysql
+    REDIS_HOST: redis
+    MAIL_HOST: mailpit
+    AWS_ENDPOINT: http://minio:9000
+    AWS_USE_PATH_STYLE_ENDPOINT: "true"
+    CLAMAV_HOST: clamav
+    PDF_RENDERER_URL: http://render-worker:3000
+  depends_on:
+    mysql: { condition: service_healthy }
+    redis: { condition: service_healthy }
+  networks: [backend]
+  restart: unless-stopped
+
+services:
+  api:
+    <<: *api
+
+  horizon:
+    <<: *api
+    command: ["php", "artisan", "horizon"]
+    stop_signal: SIGTERM
+    stop_grace_period: 60s
+    networks: [backend, render]
+
+  scheduler:
+    <<: *api
+    command: ["php", "artisan", "schedule:work"]
+
+  nginx:
+    image: nginx:1.27-alpine
+    volumes:
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ../api/public:/var/www/api/public:ro
+    ports: ["8000:80"]
+    depends_on: [api]
+    networks: [backend]
+    restart: unless-stopped
+
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: nexora
+      MYSQL_USER: nexora
+      MYSQL_PASSWORD: nexora
+      MYSQL_ROOT_PASSWORD: root-local-only
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./docker/mysql/nexora.cnf:/etc/mysql/conf.d/nexora.cnf:ro
+    ports: ["3306:3306"]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot-local-only"]
+      interval: 5s
+      retries: 20
+    networks: [backend]
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redis-data:/data]
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+    networks: [backend]
+
+  mailpit:
+    image: axllent/mailpit:v1.21
+    ports: ["8025:8025", "1025:1025"]
+    networks: [backend]
+
+  # S3-compatible storage for local development. The bucket is private with versioning on,
+  # like production (D-027, D-043).
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: nexora
+      MINIO_ROOT_PASSWORD: nexora-local-only
+    volumes: [minio-data:/data]
+    ports: ["9000:9000", "9001:9001"]
+    networks: [backend]
+
+  minio-init:
+    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
+    depends_on: [minio]
+    entrypoint: >
+      /bin/sh -c "
+      until mc alias set local http://minio:9000 nexora nexora-local-only; do sleep 1; done;
+      mc mb --ignore-existing local/nexora-local-files;
+      mc anonymous set none local/nexora-local-files;
+      mc version enable local/nexora-local-files;
+      "
+    networks: [backend]
+
+  # Upload virus scanning (Phase 3, D-027). Internal only.
+  clamav:
+    image: clamav/clamav:1.4
+    networks: [backend]
+
+  # PDF rendering (Phase 4, D-036): internal network only, no published port, capped memory.
+  render-worker:
+    build:
+      context: ..
+      dockerfile: infra/docker/render-worker/Dockerfile
+    mem_limit: 1g
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    networks: [render]
+    restart: unless-stopped
+
+  # Optional self-hosted n8n for tenant connectors. It talks to NEXORA only through the public
+  # REST API and outgoing webhooks with a per-tenant key.
+  n8n:
+    image: n8nio/n8n:1.80.0
+    profiles: [n8n]
+    environment:
+      N8N_HOST: localhost
+      GENERIC_TIMEZONE: Asia/Kolkata
+      N8N_DIAGNOSTICS_ENABLED: "false"
+    ports: ["5678:5678"]
+    volumes: [n8n-data:/home/node/.n8n]
+    networks: [backend]
+
+networks:
+  backend: {}
+  # Only Horizon (which runs the PDF jobs) can reach the render worker.
+  render:
+    internal: true
+
+volumes:
+  mysql-data: {}
+  redis-data: {}
+  minio-data: {}
+  n8n-data: {}
