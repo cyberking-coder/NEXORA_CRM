@@ -10,7 +10,7 @@ const { chromium } = require("playwright");
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const BASE = process.env.BASE_URL ?? "http://localhost:3000";
 const axeSrc = fs.readFileSync(path.join(root, "node_modules/axe-core/axe.min.js"), "utf8");
-const OUT = path.join(root, "docs/qa/screens");
+const OUT = path.join(root, "../docs/qa/screens");
 fs.mkdirSync(OUT, { recursive: true });
 
 const pages = [
@@ -56,7 +56,7 @@ for (const [name, route] of pages)
       console.log(`${bad ? "FAIL" : "ok  "} ${name} ${width} ${state}${axe.length ? ` axe=${axe.map((v) => `${v.id}:${v.impact}`).join(",")}` : ""}${overflow ? ` overflow=${overflow}` : ""}${unexpected.length ? ` console=${unexpected.length}` : ""}`);
       await ctx.close();
     }
-fs.writeFileSync(path.join(root, "docs/qa/results.json"), JSON.stringify(results, null, 2));
+fs.writeFileSync(path.join(root, "../docs/qa/results.json"), JSON.stringify(results, null, 2));
 await browser.close();
 console.log(`\n${results.length - failures}/${results.length} passed`);
 process.exit(failures ? 1 : 0);
