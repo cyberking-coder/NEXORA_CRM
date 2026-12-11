@@ -103,5 +103,8 @@
         "platform-check": false
     },
     "minimum-stability": "stable",
-    "prefer-stable": true
+    "prefer-stable": true,
+    "conflict": {
+        "symfony/filesystem": "<7.4.23 || >=8.0,<8.1.11"
+    }
 }
