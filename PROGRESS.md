@@ -7,7 +7,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done (date, commit). Res
 - [x] Read spec v2.0 and inventory the front end — 2026-12-11
 - [x] `docs/AUDIT.md`: route map, API contract, data model, simulated features, gaps, risks, ERD, endpoint list — 2026-12-11
 - [x] `docs/DECISIONS.md` (D-001 … D-020, proposed) — 2026-12-11
-- [x] `PROGRESS.md` — 2026-12-11
+- [x] `PROGRESS.md` — 2026-12-11 (f110824)
 - [ ] Owner approval of AUDIT.md, gap decisions (G-1…G-9) and branch base (D-018)
 
 ## Phase 1 — Foundation (`phase-1-foundation`)
