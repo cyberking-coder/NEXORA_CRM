@@ -1,0 +1,11 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    # Spec §16: Larastan level 8 for the whole application.
+    level: 8
+    paths:
+        - app
+        - bootstrap/app.php
+        - routes
+    tmpDir: storage/framework/phpstan

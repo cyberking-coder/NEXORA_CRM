@@ -12,18 +12,22 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done (date, commit). Res
 
 ## Phase 1 — Foundation (`phase-1-foundation`)
 
-- [ ] Move the Next.js app to `/web`; `netlify.toml` base = `web`; QA matrix unchanged
-- [ ] `/api` Laravel 12 skeleton, PHP 8.4, module folders under `app/Modules`
-- [ ] Pest, Larastan level 8, Pint, composer audit
-- [ ] `/infra/docker-compose.yml` (php-fpm, nginx, mysql 8.4, redis 7, horizon, scheduler, mailpit, minio, n8n, pdf worker)
-- [ ] Horizon queues (critical, default, integrations, automations, reports, low); scheduler in Asia/Kolkata
-- [ ] `/health` and `/health/ready`
-- [ ] Sentry wiring (env-gated)
-- [ ] CI: web (lint, typecheck, vitest, QA in mock mode) + api (pint, larastan, pest) + secret scan
-- [ ] `.env.example` for web and api, every variable documented
-- [ ] `docs/RUNBOOK.md` local setup
-- [ ] `NEXT_PUBLIC_DATA_MODE` switch in `lib/api.ts`; mock moved to `lib/mock/api.ts`
-- [ ] Phase 1 report + PR
+- [x] Move the Next.js app to `/web`; `netlify.toml` base = `web`; QA matrix unchanged (80/80) — 2026-12-11 (1bb0d4a)
+- [x] `NEXT_PUBLIC_DATA_MODE` switch: typed `Backend` contract, sample backend in `lib/mock`, live HTTP client, Demo data banner, live holding screen, live-bundle check — 2026-12-11 (eb7bbfc, this PR)
+- [x] `/api` Laravel 12 skeleton, PHP 8.4 target, 11 module providers under `app/Modules` — 2026-12-11 (aff7959)
+- [x] Pest (28 tests on MySQL), Larastan level 8, Pint, architecture rules, composer audit — 2026-12-11 (aff7959)
+- [x] API conventions: `/api/v1`, problem+json, request ids, security headers, CORS, rate limits — 2026-12-11 (aff7959)
+- [x] `/health` and `/health/ready`, `nexora:health` command — 2026-12-11 (aff7959)
+- [x] Horizon queues (critical, default, low, integrations, automations, reports, imports, pdf ≤ 2); scheduler in Asia/Kolkata; failed-job alerts — 2026-12-11 (aff7959)
+- [x] Sentry, Pulse, Scramble wired and gated by configuration — 2026-12-11 (aff7959)
+- [x] `/infra/docker-compose.yml` (API, Horizon, scheduler, nginx, MySQL 8.4 + binlog/GTID, Redis 7, Mailpit, MinIO, ClamAV, render worker, n8n profile) — 2026-12-11 (e38d2b9); validated with `docker compose config`, not yet started (see report)
+- [x] Backup script and restore drill; local drill passed — 2026-12-11 (e38d2b9)
+- [x] CI: web, api and security jobs — 2026-12-11 (ed73e7a)
+- [x] `.env.example` for web and api, every variable documented — 2026-12-11
+- [x] `docs/RUNBOOK.md`, `docs/APPROVALS.md`, `docs/features/platform-foundation.md` — 2026-12-11
+- [~] Restore drill on staging with managed MySQL (needs staging hosting, APPROVALS #11) — moved to Phase 2 exit
+- [~] First `docker compose up` of the full stack (image pulls were rate-limited in the build container) — CI-independent; verify on a developer machine
+- [x] Phase 1 report + PR — 2026-12-11
 
 ## Phase 2 — Tenancy and identity
 
@@ -33,7 +37,8 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done (date, commit). Res
 - [ ] Tenant scope + cross-tenant test suite
 - [ ] Personal access tokens with abilities; rate limits
 - [ ] Problem+json errors, idempotency middleware, lock_version
-- [ ] Login screens in the design system; `GET /me` bootstrap; `can()` in UI
+- [ ] Login screens in the design system; `GET /me` bootstrap; `can()` in UI; nonce-based CSP for the web app (D-056)
+- [ ] Restore drill on staging (managed MySQL PITR), record RTO in RUNBOOK
 - [ ] Filament super-admin panel (separate guard)
 - [ ] Phase 2 report + PR
 
