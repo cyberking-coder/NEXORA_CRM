@@ -31,6 +31,8 @@ const nextConfig: NextConfig = {
   },
   webpack(config) {
     config.resolve.alias = { ...config.resolve.alias, "@nexora/backend$": path.resolve(process.cwd(), backendFile) };
+    // Separate build caches per data mode, so a live build never reuses demo modules or vice versa.
+    if (config.cache && typeof config.cache === "object") config.cache = { ...config.cache, name: `${config.cache.name ?? "default"}-${DATA_MODE}` };
     return config;
   },
   turbopack: { resolveAlias: { "@nexora/backend": `./${backendFile}` } },

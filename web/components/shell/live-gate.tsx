@@ -2,7 +2,6 @@
 
 import { Lock } from "lucide-react";
 import { useEffect, useState } from "react";
-import { EmptyState } from "@/components/ui/states";
 import { getHealth } from "@/lib/live/http";
 
 type ApiStatus = { state: "checking" } | { state: "up"; version: string } | { state: "down"; message: string };
@@ -26,19 +25,17 @@ export function LiveGate() {
 
   return (
     <main id="main" className="flex min-h-dvh items-center justify-center bg-subtle px-4">
-      <h1 className="sr-only">NEXORA</h1>
-      <EmptyState
-        icon={Lock}
-        title="Sign-in isn’t available yet"
-        description="This build uses the live NEXORA API. The sign-in screen arrives in the next release."
-        action={
-          <p role="status" className="text-body-sm text-text-secondary">
-            {status.state === "checking" && "Checking the API…"}
-            {status.state === "up" && `API reachable (version ${status.version}).`}
-            {status.state === "down" && `API not reachable: ${status.message}`}
-          </p>
-        }
-      />
+      {/* Same layout as EmptyState, with the page's h1 as its title. */}
+      <div className="mx-auto flex max-w-empty flex-col items-center px-4 py-12 text-center">
+        <Lock className="size-10 text-text-secondary" strokeWidth={1.5} aria-hidden="true" />
+        <h1 className="mt-3 text-h2 text-text-primary">Sign-in isn’t available yet</h1>
+        <p className="mt-1 text-body-sm text-text-secondary">This build uses the live NEXORA API. The sign-in screen arrives in the next release.</p>
+        <p role="status" className="mt-4 text-body-sm text-text-secondary">
+          {status.state === "checking" && "Checking the API…"}
+          {status.state === "up" && `API reachable (version ${status.version}).`}
+          {status.state === "down" && `API not reachable: ${status.message}`}
+        </p>
+      </div>
     </main>
   );
 }
