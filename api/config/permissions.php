@@ -21,7 +21,7 @@ $catalog = array_merge(
     $all($crm, ['view', 'create', 'update', 'delete']),
     ['contacts.import', 'contacts.export', 'contacts.merge', 'leads.import', 'leads.export', 'leads.convert'],
     $all(['deals', 'products', 'quotations'], ['view', 'create', 'update', 'delete']),
-    ['deals.export', 'pipelines.manage'],
+    ['deals.export', 'pipelines.manage', 'crm.configure'],
     $all(['invoices'], ['view', 'create', 'update', 'delete', 'approve', 'issue', 'send', 'cancel', 'export']),
     $all(['payments', 'expenses'], ['view', 'create', 'update', 'delete']),
     ['credit_notes.create', 'finance.reports'],
@@ -75,7 +75,7 @@ return [
             'visibility' => 'team',
             'permissions' => array_values(array_unique(array_merge(
                 $only(['leads.', 'contacts.', 'companies.', 'activities.', 'tasks.', 'tickets.', 'deals.', 'quotations.', 'inbox.', 'events.', 'reports.', 'automations.']),
-                ['pipelines.manage', 'products.view', 'invoices.view', 'invoices.create', 'invoices.update', 'invoices.send', 'invoices.approve', 'payments.view', 'campaigns.manage', 'templates.manage', 'ai.use', 'users.view', 'teams.manage', 'tenant.view', 'integrations.view'],
+                ['pipelines.manage', 'crm.configure', 'products.view', 'invoices.view', 'invoices.create', 'invoices.update', 'invoices.send', 'invoices.approve', 'payments.view', 'campaigns.manage', 'templates.manage', 'ai.use', 'users.view', 'teams.manage', 'tenant.view', 'integrations.view'],
             ))),
         ],
         'Sales rep' => [

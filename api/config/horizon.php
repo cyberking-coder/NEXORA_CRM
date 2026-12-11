@@ -246,13 +246,14 @@ return [
             'memory' => 128,
         ],
         'supervisor-reports' => [
-            'connection' => 'redis',
+            'connection' => 'redis-long',
             'queue' => ['reports', 'imports'],
             'balance' => 'simple',
             'maxProcesses' => 1,
             'tries' => 3,
             'timeout' => 900,
             'memory' => 512,
+            // Imports, exports and bulk changes start one at a time per business (D-044).
         ],
         // Invoice PDFs call the isolated render worker: at most 2 at a time (D-036).
         'supervisor-pdf' => [

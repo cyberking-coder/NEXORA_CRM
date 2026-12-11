@@ -50,7 +50,7 @@ final class ProblemRenderer
     public static function render(Throwable $e): JsonResponse
     {
         if ($e instanceof ProblemException) {
-            return Problem::response($e->status, $e->problemCode, $e->title, $e->getMessage() ?: null, $e->errors, $e->headers);
+            return Problem::response($e->status, $e->problemCode, $e->title, $e->getMessage() ?: null, $e->errors, $e->headers, $e->extensions);
         }
 
         if ($e instanceof ValidationException) {

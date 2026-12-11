@@ -7,11 +7,15 @@ namespace App\Modules\Identity\Providers;
 use App\Modules\Identity\Console\CreateAdmin;
 use App\Modules\Identity\Console\SyncPermissions;
 use App\Modules\Identity\Console\WritePermissionsDoc;
+use App\Modules\Identity\Contracts\Members;
+use App\Modules\Identity\Contracts\Viewer;
 use App\Modules\Identity\Models\Invitation;
 use App\Modules\Identity\Models\Membership;
 use App\Modules\Identity\Models\PersonalAccessToken;
 use App\Modules\Identity\Models\User;
+use App\Modules\Identity\Support\CurrentViewer;
 use App\Modules\Identity\Support\Roles;
+use App\Modules\Identity\Support\TenantMembers;
 use App\Modules\Tenancy\Models\Tenant;
 use App\Modules\Tenancy\Support\PlanLimits;
 use App\Support\Modules\ModuleServiceProvider;
@@ -23,6 +27,8 @@ final class IdentityServiceProvider extends ModuleServiceProvider
     public function register(): void
     {
         $this->app->scoped(Roles::class);
+        $this->app->scoped(Viewer::class, CurrentViewer::class);
+        $this->app->scoped(Members::class, TenantMembers::class);
     }
 
     public function boot(): void

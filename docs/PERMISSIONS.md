@@ -8,9 +8,9 @@ Effective access = the role's permissions in the current business ∩ the API to
 
 | Role | Visibility | Two-factor | Permissions | Description |
 |---|---|---|---|---|
-| Owner | all | required | 86 | Full control of the business account, including billing. |
-| Admin | all | required | 84 | Manages users, settings and all data. Cannot change billing or create other admins. |
-| Sales manager | team | optional | 63 | Runs the sales team: all CRM and deal data, approvals, reports. |
+| Owner | all | required | 87 | Full control of the business account, including billing. |
+| Admin | all | required | 85 | Manages users, settings and all data. Cannot change billing or create other admins. |
+| Sales manager | team | optional | 64 | Runs the sales team: all CRM and deal data, approvals, reports. |
 | Sales rep | own | optional | 39 | Works their own leads, contacts and deals. |
 | Accountant | all | optional | 31 | Invoices, payments, expenses and finance reports. |
 | Support | all | optional | 20 | Handles tickets and conversations for all customers. |
@@ -113,6 +113,12 @@ Effective access = the role's permissions in the current business ∩ the API to
 | Permission | Owner | Admin | Sales mgr | Sales rep | Accountant | Support | Read-only |
 |---|---|---|---|---|---|---|---|
 | `pipelines.manage` | ✓ | ✓ | ✓ |  |  |  |  |
+
+### Crm
+
+| Permission | Owner | Admin | Sales mgr | Sales rep | Accountant | Support | Read-only |
+|---|---|---|---|---|---|---|---|
+| `crm.configure` | ✓ | ✓ | ✓ |  |  |  |  |
 
 ### Invoices
 

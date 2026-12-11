@@ -84,5 +84,9 @@ final class AppServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('auth', fn (Request $request) => Limit::perMinute(30)->by('ip:'.$request->ip()));
+        // Typing in search boxes and pickers: generous, per person.
+        RateLimiter::for('search', fn (Request $request) => Limit::perMinute(240)->by('search:'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
+        // Presigned uploads: enough for a batch of documents, not for filling the bucket.
+        RateLimiter::for('uploads', fn (Request $request) => Limit::perMinute(60)->by('uploads:'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
     }
 }

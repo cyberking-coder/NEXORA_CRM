@@ -21,6 +21,7 @@ final class Problem
     /**
      * @param  array<string, list<string>>|null  $errors  field errors for 422 responses
      * @param  array<string, string>  $headers
+     * @param  array<string, mixed>  $extensions  extra members (RFC 9457 §3.2), e.g. "duplicates"
      */
     public static function response(
         int $status,
@@ -29,6 +30,7 @@ final class Problem
         ?string $detail = null,
         ?array $errors = null,
         array $headers = [],
+        array $extensions = [],
     ): JsonResponse {
         $body = [
             'type' => self::TYPE_BASE.str_replace('.', '/', $code),
@@ -41,6 +43,7 @@ final class Problem
         if ($errors !== null) {
             $body['errors'] = $errors;
         }
+        $body += $extensions;
 
         return new JsonResponse($body, $status, ['Content-Type' => 'application/problem+json'] + $headers);
     }

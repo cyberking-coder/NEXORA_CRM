@@ -37,3 +37,18 @@ it('registers every module through a final provider that extends the module base
             ->and($providers)->toContain($class);
     }
 });
+
+// Modules talk through contracts (D-072): CRM reads people via Identity\Contracts (Viewer,
+// Members), never Identity's models, controllers or internals.
+arch('CRM uses Identity only through its contracts')
+    ->expect('App\Modules\Crm')
+    ->not->toUse([
+        'App\Modules\Identity\Models',
+        'App\Modules\Identity\Http',
+        'App\Modules\Identity\Actions',
+        'App\Modules\Identity\Support',
+    ]);
+
+arch('Identity and Tenancy do not depend on CRM')
+    ->expect(['App\Modules\Identity', 'App\Modules\Tenancy'])
+    ->not->toUse('App\Modules\Crm');

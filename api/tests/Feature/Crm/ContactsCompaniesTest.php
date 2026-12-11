@@ -1,0 +1,125 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Modules\Crm\Models\Activity;
+use App\Modules\Crm\Models\Contact;
+use App\Modules\Tenancy\Support\Tenancy;
+
+beforeEach(function () {
+    $this->tenant = $this->makeTenant();
+    $this->owner = $this->makeMember($this->tenant, 'Owner');
+    $this->rep = $this->makeMember($this->tenant, 'Sales rep', attributes: ['name' => 'Priya Rep']);
+});
+
+function newContact(array $overrides = []): array
+{
+    return array_merge(['first_name' => 'Anita', 'last_name' => 'Desai', 'email' => 'anita@desai.in', 'phone' => '+91 99887 66554', 'source' => 'Referral', 'city' => 'Pune'], $overrides);
+}
+
+it('creates, shows, updates and lists contacts', function () {
+    $this->signIn($this->rep);
+    $company = $this->postJson('/api/v1/companies', ['name' => 'Desai Exports', 'gstin' => '27AAPFD1234C1Z5', 'city' => 'Pune'])->assertCreated()->json('data');
+
+    $contact = $this->postJson('/api/v1/contacts', newContact(['company_id' => $company['id'], 'tags' => ['VIP', 'Pune']]))->assertCreated()->json('data');
+    expect($contact['company']['name'])->toBe('Desai Exports')
+        ->and($contact['tags'])->toBe(['Pune', 'VIP'])
+        ->and($contact['owner']['id'])->toBe($this->rep->ulid);
+
+    $this->getJson("/api/v1/contacts/{$contact['id']}")->assertOk()
+        ->assertJsonStructure(['data' => ['deals', 'activities', 'documents', 'tickets', 'followers', 'invoices', 'custom_fields']]);
+    $this->patchJson("/api/v1/contacts/{$contact['id']}", ['lock_version' => $contact['lock_version'], 'status' => 'Qualified'])
+        ->assertOk()->assertJsonPath('data.status', 'Qualified');
+    $this->getJson('/api/v1/contacts?filter[status]=Qualified&filter[tag]=VIP')->assertOk()->assertJsonPath('meta.total', 1);
+    $this->getJson("/api/v1/companies/{$company['id']}")->assertOk()->assertJsonPath('data.stats.contacts', 1)->assertJsonPath('data.contacts.0.id', $contact['id']);
+});
+
+it('refuses a company with a malformed or repeated GSTIN', function () {
+    $this->signIn($this->owner);
+    $this->postJson('/api/v1/companies', ['name' => 'A', 'gstin' => '27AAPFD1234C1Z5'])->assertCreated()->assertJsonPath('data.state_code', '27');
+
+    assertProblem($this->postJson('/api/v1/companies', ['name' => 'B', 'gstin' => '27AAPFD1234C1Z5']), 422, 'validation.failed');
+    assertProblem($this->postJson('/api/v1/companies', ['name' => 'C', 'gstin' => 'NOT-A-GSTIN']), 422, 'validation.failed');
+});
+
+it('follows and unfollows a contact', function () {
+    $this->signIn($this->rep);
+    $id = $this->postJson('/api/v1/contacts', newContact())->json('data.id');
+
+    $this->putJson("/api/v1/contacts/{$id}/follow")->assertOk()->assertJsonPath('data.following', true);
+    $this->getJson("/api/v1/contacts/{$id}")->assertJsonPath('data.following', true)->assertJsonPath('data.followers.0.id', $this->rep->ulid);
+    $this->deleteJson("/api/v1/contacts/{$id}/follow")->assertOk()->assertJsonPath('data.following', false);
+});
+
+it('merges two contacts, moving their history', function () {
+    $this->signIn($this->owner);
+    $a = $this->postJson('/api/v1/contacts', newContact(['phone' => null]))->json('data');
+    $b = $this->postJson('/api/v1/contacts', newContact(['email' => 'other@desai.in', 'job_title' => 'Director']))->json('data');
+    $this->postJson('/api/v1/activities', ['subject' => 'contact', 'id' => $b['id'], 'type' => 'note', 'body' => 'Met at expo'])->assertCreated();
+
+    $this->postJson("/api/v1/contacts/{$a['id']}/merge", ['duplicate_id' => $b['id']])->assertOk()
+        ->assertJsonPath('data.phone', '+919988766554')
+        ->assertJsonPath('data.job_title', 'Director');
+    expect(collect($this->getJson("/api/v1/contacts/{$a['id']}")->json('data.activities'))->pluck('body'))->toContain('Met at expo');
+    assertProblem($this->getJson("/api/v1/contacts/{$b['id']}"), 404, 'resource.not_found');
+});
+
+it('exports and erases a person’s data under the DPDP Act', function () {
+    $this->signIn($this->owner);
+    $c = $this->postJson('/api/v1/contacts', newContact())->json('data');
+    $this->postJson('/api/v1/activities', ['subject' => 'contact', 'id' => $c['id'], 'type' => 'note', 'body' => 'Prefers WhatsApp'])->assertCreated();
+
+    $export = $this->getJson("/api/v1/contacts/{$c['id']}/personal-data")->assertOk()->assertJsonPath('data.contact.email', 'anita@desai.in');
+    expect(collect($export->json('data.activities'))->pluck('body'))->toContain('Prefers WhatsApp');
+
+    assertProblem($this->postJson("/api/v1/contacts/{$c['id']}/erase", []), 422, 'validation.failed');
+    $this->postJson("/api/v1/contacts/{$c['id']}/erase", ['confirm' => true])->assertOk()
+        ->assertJsonPath('data.email', null)
+        ->assertJsonPath('data.phone', null)
+        ->assertJsonPath('data.anonymised', true);
+    app(Tenancy::class)->run($this->tenant, function () {
+        expect(Activity::query()->whereNotNull('body')->where('body', 'like', '%WhatsApp%')->exists())->toBeFalse()
+            ->and(Contact::query()->where('email', 'anita@desai.in')->exists())->toBeFalse();
+    });
+    assertProblem($this->patchJson("/api/v1/contacts/{$c['id']}", ['lock_version' => 9, 'city' => 'X']), 409, 'contact.anonymised');
+});
+
+it('deletes contacts to the bin and restores them', function () {
+    $this->signIn($this->owner);
+    $id = $this->postJson('/api/v1/contacts', newContact())->json('data.id');
+
+    $this->postJson('/api/v1/contacts/delete', ['ids' => [$id]])->assertOk();
+    assertProblem($this->getJson("/api/v1/contacts/{$id}"), 404, 'resource.not_found');
+    $this->postJson('/api/v1/contacts/restore', ['ids' => [$id]])->assertOk()->assertJsonPath('data.restored.0', $id);
+    $this->getJson("/api/v1/contacts/{$id}")->assertOk();
+});
+
+it('lets a sales rep see only contacts they own', function () {
+    $this->signIn($this->owner);
+    $theirs = $this->postJson('/api/v1/contacts', newContact())->json('data.id');
+    $mine = $this->postJson('/api/v1/contacts', newContact(['email' => 'r@x.in', 'phone' => null, 'owner_id' => $this->rep->ulid]))->json('data.id');
+    $this->newBrowser()->signIn($this->rep);
+
+    $this->getJson('/api/v1/contacts')->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.id', $mine);
+    assertProblem($this->getJson("/api/v1/contacts/{$theirs}"), 404, 'resource.not_found');
+    assertProblem($this->postJson('/api/v1/contacts/delete', ['ids' => [$theirs]]), 403, 'auth.forbidden');
+});
+
+it('denies contact changes to read-only members', function () {
+    $readOnly = $this->makeMember($this->tenant, 'Read-only');
+    $this->signIn($this->owner);
+    $id = $this->postJson('/api/v1/contacts', newContact())->json('data.id');
+    $this->newBrowser()->signIn($readOnly);
+
+    $this->getJson("/api/v1/contacts/{$id}")->assertOk();
+    assertProblem($this->patchJson("/api/v1/contacts/{$id}", ['lock_version' => 1, 'city' => 'X']), 403, 'auth.forbidden');
+    assertProblem($this->postJson('/api/v1/companies', ['name' => 'X']), 403, 'auth.forbidden');
+});
+
+it('validates contact input', function () {
+    $this->signIn($this->owner);
+    $response = $this->postJson('/api/v1/contacts', ['email' => 'not-an-email', 'source' => 'Website', 'company_id' => '01ARZ3NDEKTSV4RRFFQ69G5FAV']);
+
+    assertProblem($response, 422, 'validation.failed');
+    expect($response->json('errors'))->toHaveKeys(['first_name', 'email']);
+});
