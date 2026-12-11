@@ -5,6 +5,8 @@
 #   - web/lib/mock/**, the sample-data backend; it is never bundled in live builds, which
 #     scripts/check-live-bundle.mjs proves on every CI run
 #   - web/lib/api.ts, the one switch that selects that backend (NEXT_PUBLIC_DATA_MODE=mock)
+#   - api/database/factories/**, model factories used only by tests and staging seeders
+#   - Laravel's `faker_locale` setting in api/config/app.php
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -18,6 +20,8 @@ hits=$(grep -rniE 'mock|simulat|fake' "${paths[@]}" \
   | grep -vE '^web/lib/mock/' \
   | grep -vE '\.test\.tsx?:' \
   | grep -vE '^web/lib/api\.ts:' \
+  | grep -vE '^api/database/factories/' \
+  | grep -vE "^api/config/app\.php:[0-9]+:.*'faker_locale'" \
   || true)
 
 if [ -n "$hits" ]; then
