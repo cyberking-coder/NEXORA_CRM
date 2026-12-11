@@ -41,4 +41,11 @@ return [
         'enabled' => (bool) env('API_DOCS_ENABLED', false),
     ],
 
+    // Sign in with Google. Without both values the button shows "Awaiting configuration".
+    'google' => [
+        'client_id' => env('GOOGLE_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_CLIENT_SECRET'),
+        'redirect' => rtrim((string) env('APP_URL', 'http://localhost:8000'), '/').'/auth/google/callback',
+    ],
+
 ];
