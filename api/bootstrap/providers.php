@@ -14,11 +14,13 @@ use App\Modules\Reporting\Providers\ReportingServiceProvider;
 use App\Modules\Sales\Providers\SalesServiceProvider;
 use App\Modules\Tenancy\Providers\TenancyServiceProvider;
 use App\Providers\AppServiceProvider;
+use App\Providers\Filament\AdminPanelProvider;
 use App\Providers\HorizonServiceProvider;
 
 return [
     AppServiceProvider::class,
     HorizonServiceProvider::class,
+    AdminPanelProvider::class,
     TenancyServiceProvider::class,
     IdentityServiceProvider::class,
     CrmServiceProvider::class,
