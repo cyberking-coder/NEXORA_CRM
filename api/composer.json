@@ -10,13 +10,20 @@
     "license": "MIT",
     "require": {
         "php": "^8.4",
+        "bacon/bacon-qr-code": "^3.0",
         "dedoc/scramble": "^0.12",
+        "filament/filament": "^3.3",
         "laravel/framework": "^12.0",
         "laravel/horizon": "^5.0",
         "laravel/pulse": "^1.4",
         "laravel/sanctum": "^4.0",
+        "laravel/socialite": "^5.18",
         "laravel/tinker": "^2.10.1",
-        "sentry/sentry-laravel": "^4.0"
+        "league/flysystem-aws-s3-v3": "^3.29",
+        "pragmarx/google2fa": "^8.0",
+        "sentry/sentry-laravel": "^4.0",
+        "spatie/laravel-activitylog": "^4.10",
+        "spatie/laravel-permission": "^6.10"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",
