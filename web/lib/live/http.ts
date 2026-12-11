@@ -86,6 +86,18 @@ export async function toApiError(res: Response): Promise<ApiError> {
   });
 }
 
+type Listener = (code: string | undefined) => void;
+const unauthenticatedListeners = new Set<Listener>();
+
+/**
+ * Called when the API says the session is gone (signed out elsewhere, expired, revoked), so the
+ * app can return to the sign-in screen. Not called for the sign-in endpoints themselves.
+ */
+export function onUnauthenticated(listener: Listener) {
+  unauthenticatedListeners.add(listener);
+  return () => unauthenticatedListeners.delete(listener);
+}
+
 export async function request<T>(method: Method, path: string, opts: RequestOptions = {}): Promise<T> {
   const write = method !== "GET";
   if (write) await ensureCsrfCookie();
@@ -108,7 +120,11 @@ export async function request<T>(method: Method, path: string, opts: RequestOpti
     if (err instanceof DOMException && err.name === "AbortError") throw err;
     throw new ApiError("Can't reach the server. Check your connection and try again.", "network");
   }
-  if (!res.ok) throw await toApiError(res);
+  if (!res.ok) {
+    const error = await toApiError(res);
+    if (res.status === 401 && !path.startsWith("/auth/")) unauthenticatedListeners.forEach((l) => l(error.details.problem));
+    throw error;
+  }
   if (write) emitChange();
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;

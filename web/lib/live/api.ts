@@ -1,13 +1,14 @@
 /**
  * Live backend (NEXT_PUBLIC_DATA_MODE=live): every screen function calls the Laravel API.
  *
- * Functions are connected module by module (Phase 2: session and users; Phase 3: CRM and
- * sales; Phase 4: finance). Until a function is connected it fails with a clear
+ * Functions are connected module by module (Phase 2: session and users, done; Phase 3: CRM
+ * and sales; Phase 4: finance). Until a function is connected it fails with a clear
  * "not connected yet" error, which the screens show with their normal error state. It never
  * returns invented data.
  */
 import { ApiError } from "@/lib/api-core";
 import type { Backend } from "@/lib/api-contract";
+import { sessionTeam, sessionUser } from "@/lib/live/session";
 
 function notConnected(what: string, phase: number) {
   return new ApiError(`${what} isn't connected to the live API yet (planned for phase ${phase}).`, "unavailable", { problem: "client.not_connected" });
@@ -23,8 +24,8 @@ const pendingSync =
   };
 
 const liveBackend = {
-  currentUser: pendingSync("The signed-in user", 2),
-  teamMembers: pendingSync("Team members", 2),
+  currentUser: sessionUser,
+  teamMembers: sessionTeam,
   getDashboard: pending("The dashboard", 3),
   listContacts: pending("Contacts", 3),
   getContact: pending("Contact details", 3),

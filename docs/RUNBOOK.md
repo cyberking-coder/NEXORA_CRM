@@ -79,6 +79,45 @@ php artisan schedule:work           # scheduler (another terminal)
 
 Checks: `vendor/bin/pest`, `vendor/bin/phpstan analyse` (Larastan level 8), `vendor/bin/pint --test`.
 
+### Localhost hosting (Phase 2, D-057)
+
+Until the Mumbai services are approved, everything runs on one machine:
+
+| Service | Local | Later (Mumbai) | `.env` keys |
+| --- | --- | --- | --- |
+| MySQL 8.4 (binlog + GTID) | `127.0.0.1:3306`, databases `nexora`, `nexora_test` | managed MySQL 8.4 with PITR | `DB_*` |
+| Redis 7 (sessions, cache, queues) | `127.0.0.1:6379` | managed Redis | `REDIS_*` |
+| S3 | MinIO `127.0.0.1:9000`, bucket `nexora`, `AWS_USE_PATH_STYLE_ENDPOINT=true` | S3 ap-south-1 | `FILESYSTEM_DISK=s3`, `AWS_*` |
+| Mail | `MAIL_MAILER=log` (codes appear in `storage/logs`) or Mailpit | Amazon SES | `MAIL_*` |
+
+Web against the local API:
+
+```bash
+cd web && NEXT_PUBLIC_DATA_MODE=live NEXT_PUBLIC_API_URL=http://localhost:8000 npm run dev
+```
+
+Use `localhost` for both (not `127.0.0.1`), so the session cookie is shared:
+`SANCTUM_STATEFUL_DOMAINS=localhost:3000`, `FRONTEND_URL=http://localhost:3000`.
+
+If the shell already exports `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` (some cloud
+workstations do), they override `.env` and MinIO rejects them. Run commands with those
+variables removed:
+
+```bash
+env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY php artisan serve
+```
+
+### Identity operations
+
+| Task | Command |
+| --- | --- |
+| Sync roles and permissions after a deploy (always) | `php artisan nexora:permissions:sync` |
+| Regenerate `docs/PERMISSIONS.md` after editing `config/permissions.php` | `php artisan nexora:permissions:doc` (CI runs `--check`) |
+| Create a super-admin (prompts for password, prints the TOTP secret) | `php artisan nexora:admin:create` |
+| Open the admin panel from another IP | set `ADMIN_IP_ALLOWLIST=203.0.113.4,…`; anything else gets 404 |
+| Turn off self-service sign-up | `REGISTRATION_ENABLED=false` |
+| Enable Google sign-in | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (APPROVALS #14); redirect URI `{APP_URL}/auth/google/callback` |
+
 ## 4. API conventions (implemented in Phase 1)
 
 - Base path `/api/v1`. JSON only; API routes force `Accept: application/json`.
@@ -164,6 +203,10 @@ Targets: RPO ≤ 15 minutes, RTO ≤ 4 hours.
    `--rewrite-db` is applied before `--database`, so the filter names the restored database.
 5. Verify counts and spot-check records, switch the app to the restored database, `php artisan up`.
 
+Restoring into the same server with GTIDs on (the drill does this): drop the dump's
+`SET @@GLOBAL.GTID_PURGED` line and add `--skip-gtids` to `mysqlbinlog`, otherwise the server
+skips the replayed transactions as already executed (D-069).
+
 With managed MySQL, use the provider's "restore to point in time" into a new instance, verify,
 then switch `DB_HOST`.
 
@@ -176,6 +219,7 @@ binlog into a new database and compares row count and `CHECKSUM TABLE`.
 | Date | Where | Data | Result | Restore time | By |
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-11 | Local MySQL 8.0.46 (development container) | 10,500 rows | PASS: 10,500 rows, checksum matched | < 1 s | Phase 1 build |
+| 2026-12-11 | Local MySQL 8.4.2, binlog + GTID on (Phase 2 localhost hosting) | 10,500 rows | PASS: 10,500 rows, checksum matched | < 1 s (whole drill 0.6 s) | Phase 2 build |
 | _pending_ | Staging, managed MySQL 8.4, provider PITR | staging copy | — | — | first drill once staging exists, then monthly |
 
 The local drill proves the scripts and procedure. RTO must be measured on staging with a
@@ -185,6 +229,7 @@ production-sized copy; that drill is a Phase 2 exit task.
 
 1. CI green on the branch (web, api, security).
 2. Build the API image (`infra/docker/php/Dockerfile`, target `app`) with `APP_VERSION=<git sha>`.
-3. `php artisan migrate --force` (destructive commands are refused in production).
+3. `php artisan migrate --force` (destructive commands are refused in production), then
+   `php artisan nexora:permissions:sync`.
 4. Roll API, Horizon (`php artisan horizon:terminate` for a graceful restart) and scheduler.
 5. Netlify deploys the front end from the branch with the site's environment variables.

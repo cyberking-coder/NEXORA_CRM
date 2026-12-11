@@ -29,18 +29,26 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done (date, commit). Res
 - [~] First `docker compose up` of the full stack (image pulls were rate-limited in the build container) — CI-independent; verify on a developer machine
 - [x] Phase 1 report + PR — 2026-12-11
 
-## Phase 2 — Tenancy and identity
+## Phase 2 — Tenancy and identity (`phase-2-tenancy-identity`)
 
-- [ ] Tenants, users, memberships, invitations, plans, limits, usage
-- [ ] Sanctum SPA auth, login / OTP / Google / password reset / 2FA, session list
-- [ ] Spatie permission (teams = tenant), 7 roles, permission matrix doc
-- [ ] Tenant scope + cross-tenant test suite
-- [ ] Personal access tokens with abilities; rate limits
-- [ ] Problem+json errors, idempotency middleware, lock_version
-- [ ] Login screens in the design system; `GET /me` bootstrap; `can()` in UI; nonce-based CSP for the web app (D-056)
-- [ ] Restore drill on staging (managed MySQL PITR), record RTO in RUNBOOK
-- [ ] Filament super-admin panel (separate guard)
-- [ ] Phase 2 report + PR
+Hosting for this phase: localhost (MySQL 8.4.2, Redis 7, MinIO as S3), D-057.
+
+- [x] Tenants, users, memberships, invitations, plans, limits, usage — 2026-12-11 (ea54e65)
+- [x] Sanctum SPA auth: password, email code, Google (awaiting configuration), password reset, TOTP 2FA with recovery codes, session list and revoke — 2026-12-11 (ea54e65)
+- [x] Spatie permission (teams = tenant), 7 roles, 86 permissions, `docs/PERMISSIONS.md` generated and checked — 2026-12-11 (ea54e65)
+- [x] Fail-closed tenant scope, tenant in queued jobs, cross-tenant suite (20 tests) — 2026-12-11 (ea54e65, 82a8542)
+- [x] Personal access tokens with abilities, expiry and plan limit — 2026-12-11 (ea54e65)
+- [x] Idempotency-Key middleware and `lock_version` (409 `record.stale`) — 2026-12-11 (ea54e65)
+- [x] Filament super-admin panel (separate guard, 2FA, IP allowlist): tenants, failed jobs — 2026-12-11 (44da9c9)
+- [x] API tests: 210 passed (2,318 assertions), role matrix 84 cases; Larastan level 8; Pint — 2026-12-11 (82a8542)
+- [x] Login, sign-up, password reset, invitation and 2FA screens in the design system — 2026-12-11 (5b9177c)
+- [x] `GET /me` session gate, sign out, `can()` in the UI — 2026-12-11 (4fd686d)
+- [x] Settings: profile, business + usage, team, security, API tokens — 2026-12-11 (48cfc2e)
+- [x] Nonce-based CSP for the web app (D-063) — 2026-12-11 (0701e01)
+- [x] Live end-to-end run on localhost (sign up → forced 2FA → settings → invite → sign out → sign in with 2FA), 0 axe violations, no console/CSP errors; QA matrix 80/80 — 2026-12-11
+- [x] Restore drill on local MySQL 8.4 with GTID (fixed for GTID, D-069) — 2026-12-11
+- [~] Restore drill on managed MySQL in Mumbai with RTO — waits for hosting approval (APPROVALS #11)
+- [x] Phase 2 report + PR — 2026-12-11
 
 ## Phase 3 — CRM and sales on live data
 

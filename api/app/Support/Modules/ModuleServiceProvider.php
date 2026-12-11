@@ -15,6 +15,7 @@ use ReflectionClass;
  *     app/Modules/Crm/
  *       Providers/CrmServiceProvider.php   extends this class
  *       routes/api.php                     mounted under /api/v1 with the `api` middleware group
+ *       routes/web.php                     browser redirects (OAuth), `web` middleware group
  *       Database/Migrations/               loaded automatically
  *       Actions/ Http/ Models/ Policies/ Jobs/ Events/
  *
@@ -33,6 +34,10 @@ abstract class ModuleServiceProvider extends ServiceProvider
 
         if (is_file($base.'/routes/api.php') && ! $this->app->routesAreCached()) {
             Route::middleware('api')->prefix('api/v1')->group($base.'/routes/api.php');
+        }
+
+        if (is_file($base.'/routes/web.php') && ! $this->app->routesAreCached()) {
+            Route::middleware('web')->group($base.'/routes/web.php');
         }
     }
 

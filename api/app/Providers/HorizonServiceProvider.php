@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Models\Admin;
 use Illuminate\Support\Facades\Gate;
 use Laravel\Horizon\Horizon;
 use Laravel\Horizon\HorizonApplicationServiceProvider;
@@ -24,11 +25,11 @@ class HorizonServiceProvider extends HorizonApplicationServiceProvider
     }
 
     /**
-     * Horizon is open in the local environment only. Elsewhere it is closed until the
-     * super-admin guard exists (Phase 2, D-014), which will grant access to platform admins.
+     * Horizon is open in the local environment (Horizon's own rule) and otherwise only to NEXORA
+     * staff signed in to the admin panel who passed two-factor (D-014).
      */
     protected function gate(): void
     {
-        Gate::define('viewHorizon', fn ($user = null) => false);
+        Gate::define('viewHorizon', fn ($user = null) => Admin::current() !== null);
     }
 }

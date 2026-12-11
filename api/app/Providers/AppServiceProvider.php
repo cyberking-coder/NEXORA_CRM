@@ -4,9 +4,17 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Models\Admin;
+use App\Modules\Identity\Models\Invitation;
+use App\Modules\Identity\Models\Membership;
+use App\Modules\Identity\Models\PersonalAccessToken;
+use App\Modules\Identity\Models\User;
+use App\Modules\Tenancy\Models\Team;
+use App\Modules\Tenancy\Models\Tenant;
 use App\Support\Ops\FailedJobAlert;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Support\Facades\DB;
@@ -14,9 +22,9 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
-use Laravel\Sanctum\PersonalAccessToken;
+use Illuminate\Validation\Rules\Password;
 
-class AppServiceProvider extends ServiceProvider
+final class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
@@ -32,14 +40,33 @@ class AppServiceProvider extends ServiceProvider
         // Destructive commands (migrate:fresh, db:wipe) are refused in production.
         DB::prohibitDestructiveCommands($this->app->isProduction());
 
+        // Polymorphic columns store short stable names, never PHP class names.
+        Relation::enforceMorphMap([
+            'user' => User::class,
+            'admin' => Admin::class,
+            'tenant' => Tenant::class,
+            'team' => Team::class,
+            'membership' => Membership::class,
+            'invitation' => Invitation::class,
+            'api_token' => PersonalAccessToken::class,
+        ]);
+
+        // Passwords: at least 10 characters; outside local and tests also checked against
+        // known breaches (k-anonymity range query, the password never leaves the server).
+        Password::defaults(function () {
+            $rule = Password::min(10)->max(128);
+
+            return $this->app->environment(['production', 'staging']) ? $rule->uncompromised() : $rule;
+        });
+
         $this->configureRateLimits();
 
         Event::listen(JobFailed::class, FailedJobAlert::class);
 
         // API docs: open in local and staging (API_DOCS_ENABLED), closed in production.
         Gate::define('viewApiDocs', fn ($user = null) => (bool) config('services.api_docs.enabled'));
-        // Pulse: local only until the super-admin guard exists (Phase 2, D-014).
-        Gate::define('viewPulse', fn ($user = null) => $this->app->environment('local'));
+        // Horizon and Pulse: NEXORA staff signed in to the admin panel with two-factor (D-014).
+        Gate::define('viewPulse', fn ($user = null) => Admin::current() !== null || $this->app->environment('local'));
     }
 
     /** Spec §4: 120/min per user, 600/min per tenant API token, 30/min on auth routes. */
@@ -47,7 +74,7 @@ class AppServiceProvider extends ServiceProvider
     {
         RateLimiter::for('api', function (Request $request) {
             $user = $request->user();
-            $token = $user?->currentAccessToken();
+            $token = $user instanceof User ? $user->currentAccessToken() : null;
             // Personal access tokens (public API, n8n) share the tenant-token budget.
             if ($token instanceof PersonalAccessToken) {
                 return Limit::perMinute(600)->by('token:'.$token->getKey());

@@ -10,7 +10,7 @@ import { useLocalStorage, useQuery, useViewport } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 import { CreateProvider } from "@/components/forms/create-provider";
 import { DemoBanner } from "./demo-banner";
-import { LiveGate } from "./live-gate";
+import { SessionGate } from "./session-gate";
 import { MobileTabBar } from "./mobile-tab-bar";
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
@@ -37,8 +37,14 @@ function NavDrawer({ open, onOpenChange, badges }: { open: boolean; onOpenChange
  * drawer on mobile), topbar, main landmark, mobile bottom tab bar, command palette (⌘K).
  */
 export function AppShell({ children }: { children: ReactNode }) {
-  // Live mode has no signed-in session until the login screen ships (Phase 2).
-  if (DATA_MODE === "live") return <LiveGate />;
+  // Live mode: the signed-in session must load before any screen renders.
+  if (DATA_MODE === "live") {
+    return (
+      <SessionGate>
+        <Shell>{children}</Shell>
+      </SessionGate>
+    );
+  }
   return <Shell>{children}</Shell>;
 }
 

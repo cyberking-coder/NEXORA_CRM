@@ -27,6 +27,10 @@ final class ProblemRenderer
 {
     public static function register(Exceptions $exceptions): void
     {
+        // Deliberate client errors (4xx problems) are answers, not incidents: keep them out of
+        // the error log and Sentry.
+        $exceptions->dontReportWhen(fn (Throwable $e) => $e instanceof ProblemException && $e->status < 500);
+
         $exceptions->shouldRenderJsonWhen(fn (Request $request) => self::isApi($request) || $request->expectsJson());
 
         $exceptions->render(function (Throwable $e, Request $request) {
