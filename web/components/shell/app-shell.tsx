@@ -4,11 +4,13 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { currentUser, listTasks } from "@/lib/api";
+import { currentUser, DATA_MODE, listTasks } from "@/lib/api";
 import { istDayDiff } from "@/lib/format";
 import { useLocalStorage, useQuery, useViewport } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 import { CreateProvider } from "@/components/forms/create-provider";
+import { DemoBanner } from "./demo-banner";
+import { LiveGate } from "./live-gate";
 import { MobileTabBar } from "./mobile-tab-bar";
 import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
@@ -35,6 +37,12 @@ function NavDrawer({ open, onOpenChange, badges }: { open: boolean; onOpenChange
  * drawer on mobile), topbar, main landmark, mobile bottom tab bar, command palette (⌘K).
  */
 export function AppShell({ children }: { children: ReactNode }) {
+  // Live mode has no signed-in session until the login screen ships (Phase 2).
+  if (DATA_MODE === "live") return <LiveGate />;
+  return <Shell>{children}</Shell>;
+}
+
+function Shell({ children }: { children: ReactNode }) {
   const viewport = useViewport();
   const pathname = usePathname();
   const [collapsedPref, setCollapsedPref] = useLocalStorage("nexora.sidebar.collapsed", false);
@@ -83,6 +91,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Sidebar collapsed={collapsed} canCollapse={!isTablet && !isMobile} onToggle={() => setCollapsedPref(!collapsedPref)} badges={badges} />
         </aside>
         <div className={cn("flex min-h-dvh min-w-0 flex-col sm:pl-[var(--sidebar-w-collapsed)]", !collapsed && "lg:pl-[var(--sidebar-w)]")}>
+          <DemoBanner />
           <Topbar onOpenSearch={() => setSearchOpen(true)} onOpenNav={() => setNavOpen(true)} showMenuButton={isMobile || isTablet} />
           <main id="main" tabIndex={-1} className="min-w-0 flex-1 px-4 pb-tabbar pt-4 focus:outline-none sm:px-6 sm:pb-6 sm:pt-6 lg:px-8 lg:pb-8 lg:pt-8">
             {children}
