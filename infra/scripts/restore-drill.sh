@@ -51,10 +51,13 @@ echo "4. Restore backup into $dst and replay binlog to the recovery point"
 restore_started=$(date +%s)
 binlog_dir=$(dirname "$(q "SELECT @@log_bin_basename")")
 files=$(q "SHOW BINARY LOGS" | awk -v s="$start_file" -v e="$stop_file" '$1>=s && $1<e {print $1}')
-zcat "$backup" | sed "s/\`$src\`/\`$dst\`/g" | mysql ${MYSQL_OPTS:-}
+# Same server, so with GTIDs on (MySQL 8.4, managed MySQL) the dump's GTID_PURGED is dropped and
+# the binlog is replayed with --skip-gtids: those transactions are already executed here and
+# would otherwise be skipped silently. A restore into a new instance keeps both.
+zcat "$backup" | sed "s/\`$src\`/\`$dst\`/g" | sed '/GTID_PURGED/d' | mysql ${MYSQL_OPTS:-}
 # shellcheck disable=SC2086
 # --rewrite-db runs before --database, so the filter names the restored database.
-(cd "$binlog_dir" && mysqlbinlog --start-position="$start_pos" --rewrite-db="$src->$dst" --database="$dst" $files) | mysql ${MYSQL_OPTS:-}
+(cd "$binlog_dir" && mysqlbinlog --skip-gtids --start-position="$start_pos" --rewrite-db="$src->$dst" --database="$dst" $files) | mysql ${MYSQL_OPTS:-}
 restore_seconds=$(( $(date +%s) - restore_started ))
 
 echo "5. Verify"
