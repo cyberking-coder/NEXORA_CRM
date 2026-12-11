@@ -1,6 +1,7 @@
 export type ID = string;
 
-export type Role = "Owner" | "Sales rep" | "Accountant" | "Sales manager";
+/** The seven system roles (docs/PERMISSIONS.md). The demo data uses four of them. */
+export type Role = "Owner" | "Admin" | "Sales manager" | "Sales rep" | "Accountant" | "Support" | "Read-only";
 
 export interface TeamMember {
   id: ID;
