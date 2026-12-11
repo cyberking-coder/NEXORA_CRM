@@ -15,6 +15,8 @@ anything changes. Owner = who must act.
 | 8 | WhatsApp Cloud API: number, display name, message templates | Owner + build team | Phase 7 | — | Not started | Templates reviewed by Meta |
 | 9 | Zoom General OAuth app (development mode); Marketplace review later | Build team | Phase 3 create, Phase 8 use | — | Not started | Pilot tenants can use Server-to-Server OAuth meanwhile |
 | 10 | Amazon SES (ap-south-1): domain verification, production access | Owner | Phase 7 | — | Not started | Sandbox until AWS approves |
-| 11 | Backend hosting (Mumbai): API, workers, managed MySQL 8.4 with PITR, Redis, S3 | Owner (paid, rule 6) | Phase 2 (staging) | — | Not started | Choose provider; see RUNBOOK §2 |
+| 11 | Backend hosting (Mumbai): API, workers, managed MySQL 8.4 with PITR, Redis, S3 | Owner (paid, rule 6) | Before staging / pilots | — | Deferred by owner (2026-12-11): localhost for now | Same engines run locally (D-057); the managed-MySQL restore drill and RTO wait for this |
 | 12 | Sentry project (free tier to start) | Owner | Phase 2 | — | Not started | Gives `SENTRY_LARAVEL_DSN` |
 | 13 | AI provider API key | Owner | Phase 9 | — | Not started | Feature-flagged |
+| 14 | Google OAuth client (Google Cloud console, OAuth consent screen) | Owner | When Google sign-in is wanted | — | Not started | Gives `GOOGLE_CLIENT_ID/SECRET`; until then the button shows "Awaiting configuration" |
+| 15 | Paid plans and prices (names, limits, ₹ prices, GST treatment) | Owner | Phase 5 (Billing) | — | Not started | Only the 14-day Trial plan is seeded (users 5, contacts 2,000, storage 1 GB, automations 5, API tokens 5) |
