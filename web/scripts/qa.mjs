@@ -33,7 +33,7 @@ for (const [name, route] of pages)
       const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1 });
       const page = await ctx.newPage();
       const errors = [];
-      page.on("console", (m) => m.type() === "error" && errors.push(m.text().slice(0, 200)));
+      page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
       page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
       const url = `${BASE}${route}${state === "populated" ? "" : `?state=${state}`}`;
       await page.goto(url, { waitUntil: state === "loading" ? "domcontentloaded" : "networkidle", timeout: 60000 });
@@ -52,7 +52,7 @@ for (const [name, route] of pages)
       const unexpected = state === "error" ? errors.filter((e) => !e.includes("Simulated network failure")) : errors;
       const bad = axe.length > 0 || overflow > 0 || unexpected.length > 0;
       if (bad) failures++;
-      results.push({ page: name, width, state, overflow, consoleErrors: unexpected, axe });
+      results.push({ page: name, width, state, overflow, consoleErrors: unexpected.map((e) => e.slice(0, 200)), axe });
       console.log(`${bad ? "FAIL" : "ok  "} ${name} ${width} ${state}${axe.length ? ` axe=${axe.map((v) => `${v.id}:${v.impact}`).join(",")}` : ""}${overflow ? ` overflow=${overflow}` : ""}${unexpected.length ? ` console=${unexpected.length}` : ""}`);
       await ctx.close();
     }
