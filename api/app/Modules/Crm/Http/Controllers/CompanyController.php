@@ -48,7 +48,7 @@ final class CompanyController
 
     public function index(Request $request): JsonResponse
     {
-        [$items, $meta] = Listing::paginate($this->filtered($request)->with('tags'), $request, self::SORTS + self::statSorts(), 'name');
+        [$items, $meta] = Listing::paginate($this->withFigures($this->filtered($request), $request)->with('tags'), $request, self::SORTS + self::statSorts(), 'name');
         $stats = $this->stats($items);
         $this->present->prime($items->pluck('owner_id'));
 
@@ -56,19 +56,38 @@ final class CompanyController
     }
 
     /**
-     * Sorting by the figures the Companies table shows, as correlated subqueries.
+     * Sorting by the figures the Companies table shows. The figure comes from one grouped
+     * subquery joined as `figures` (see withFigures): a correlated subquery per company took
+     * seconds at load-test scale, the grouped join tens of milliseconds.
      *
      * @return array<string, Expression>
      */
     private static function statSorts(): array
     {
-        $open = 'from deals join deal_stages on deal_stages.id = deals.stage_id where deals.company_id = companies.id and deals.deleted_at is null and deal_stages.kind = \'open\'';
+        $figure = DB::raw('coalesce(figures.figure, 0)');
 
-        return [
-            'contacts' => DB::raw('(select count(*) from contacts where contacts.company_id = companies.id and contacts.deleted_at is null)'),
-            'open_deals' => DB::raw("(select count(*) {$open})"),
-            'pipeline_value' => DB::raw("(select coalesce(sum(deals.value), 0) {$open})"),
-        ];
+        return ['contacts' => $figure, 'open_deals' => $figure, 'pipeline_value' => $figure];
+    }
+
+    /**
+     * Joins the figure a stat sort needs, counted per company within this business (the
+     * models' tenant and soft-delete scopes apply).
+     *
+     * @param  Builder<Company>  $query
+     * @return Builder<Company>
+     */
+    private function withFigures(Builder $query, Request $request): Builder
+    {
+        $open = fn () => Deal::query()->join('deal_stages', 'deal_stages.id', '=', 'deals.stage_id')
+            ->where('deal_stages.kind', 'open')->whereNotNull('deals.company_id')->groupBy('deals.company_id');
+        $figures = match (ltrim((string) $request->query('sort', ''), '-')) {
+            'contacts' => Contact::query()->whereNotNull('company_id')->groupBy('company_id')->selectRaw('company_id, count(*) as figure'),
+            'open_deals' => $open()->selectRaw('deals.company_id, count(*) as figure'),
+            'pipeline_value' => $open()->selectRaw('deals.company_id, sum(deals.value) as figure'),
+            default => null,
+        };
+
+        return $figures === null ? $query : $query->leftJoinSub($figures, 'figures', 'figures.company_id', '=', 'companies.id')->select('companies.*');
     }
 
     /** @return Builder<Company> */

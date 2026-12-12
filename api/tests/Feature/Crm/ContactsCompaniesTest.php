@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Modules\Crm\Models\Activity;
+use App\Modules\Crm\Models\Company;
 use App\Modules\Crm\Models\Contact;
 use App\Modules\Tenancy\Support\Tenancy;
 
@@ -175,6 +176,47 @@ it('sorts contacts by company name and by owner name', function () {
         // Priya Rep before Zara Owner.
         ->and($ids('owner'))->toBe([$a['id'], $b['id']])
         ->and($ids('-owner'))->toBe([$b['id'], $a['id']]);
+});
+
+it('pages owner and company sorts across group boundaries exactly like a full sort', function () {
+    $this->owner->forceFill(['name' => 'Zara Owner'])->save();
+    $this->signIn($this->owner);
+    $tenancy = app(Tenancy::class);
+    $companies = $tenancy->run($this->tenant, fn () => collect(['Gamma' => 3, 'Alpha' => 7, 'Beta' => 9, '' => 5])->map(fn (int $n, string $name) => [
+        'id' => $name === '' ? null : Company::query()->create(['name' => $name, 'owner_id' => $this->owner->id])->id, 'n' => $n,
+    ]));
+    $i = 0;
+    $tenancy->run($this->tenant, function () use ($companies, &$i) {
+        foreach ($companies as $company) {
+            for ($k = 0; $k < $company['n']; $k++, $i++) {
+                Contact::query()->create(['first_name' => "P{$i}", 'source' => 'Website', 'status' => $i % 3 ? 'New' : 'Customer', 'company_id' => $company['id'], 'owner_id' => $i % 2 ? $this->rep->id : $this->owner->id]);
+            }
+        }
+    });
+    $all = $tenancy->run($this->tenant, fn () => Contact::query()->with('company')->get());
+    $ownerName = fn (Contact $c) => $c->owner_id === $this->rep->id ? 'Priya Rep' : 'Zara Owner';
+
+    foreach (['company' => fn (Contact $c) => $c->company?->name, 'owner' => $ownerName] as $sort => $key) {
+        foreach (['' => null, 'filter[status]=New&' => 'New'] as $filter => $status) {
+            $rows = $all->filter(fn (Contact $c) => $status === null || $c->status === $status);
+            foreach (['asc', 'desc'] as $direction) {
+                // NULL first ascending (as SQL sorts it), then by name; ties by id in the same direction.
+                $expected = $rows->sort(function (Contact $a, Contact $b) use ($key, $direction) {
+                    $cmp = [$key($a) === null ? 0 : 1, (string) $key($a), $a->id] <=> [$key($b) === null ? 0 : 1, (string) $key($b), $b->id];
+
+                    return $direction === 'asc' ? $cmp : -$cmp;
+                })->pluck('ulid')->values()->all();
+                $got = [];
+                $param = ($direction === 'desc' ? '-' : '').$sort;
+                for ($page = 1; $page <= 3; $page++) {
+                    $response = $this->getJson("/api/v1/contacts?{$filter}sort={$param}&per_page=10&page={$page}")->assertOk();
+                    expect($response->json('meta.total'))->toBe(count($expected));
+                    array_push($got, ...collect($response->json('data'))->pluck('id')->all());
+                }
+                expect($got)->toBe($expected);
+            }
+        }
+    }
 });
 
 it('sorts companies by their figures and shows one by id', function () {

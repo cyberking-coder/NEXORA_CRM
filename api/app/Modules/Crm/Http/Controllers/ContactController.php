@@ -30,7 +30,6 @@ use App\Modules\Tenancy\Support\PlanLimits;
 use App\Modules\Tenancy\Support\Tenancy;
 use App\Support\Audit\Audit;
 use App\Support\Http\ProblemException;
-use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -61,28 +60,29 @@ final class ContactController
     public function index(Request $request): JsonResponse
     {
         $query = $this->filtered($request)->with(['company', 'tags']);
-        [$items, $meta] = Listing::paginate($query, $request, self::SORTS + $this->nameSorts());
+        $sort = (string) $request->query('sort', '-created_at');
+        [$items, $meta] = match (ltrim($sort, '-')) {
+            'owner' => Listing::paginateByGroups($query, $request, 'owner_id', $this->ownersByName(), $sort),
+            'company' => Listing::paginateByGroups($query, $request, 'company_id', array_values(Company::query()->orderBy('name')->orderBy('id')->pluck('id')->map(fn ($id) => (int) $id)->all()), $sort),
+            default => Listing::paginate($query, $request, self::SORTS),
+        };
         $this->present->prime($items->pluck('owner_id'));
 
         return new JsonResponse(['data' => $items->map(fn (Contact $c) => $this->present->contact($c))->values(), 'meta' => $meta]);
     }
 
     /**
-     * Sorting by company or owner name. Owners live in Identity, so their order comes from the
-     * member list (a handful of people) as FIELD(owner_id, …) rather than a join.
+     * Owner ids in name order for the owner sort. Owners live in Identity, so the order comes
+     * from the member list (a handful of people), not a join (D-072, D-104).
      *
-     * @return array<string, Expression>
+     * @return list<int>
      */
-    private function nameSorts(): array
+    private function ownersByName(): array
     {
         $members = $this->members->active();
         usort($members, fn (array $a, array $b) => strnatcasecmp($a['name'], $b['name']));
-        $ids = array_map(fn (array $m) => (int) $m['internal_id'], $members);
 
-        return [
-            'company' => DB::raw('(select companies.name from companies where companies.id = contacts.company_id)'),
-            'owner' => DB::raw($ids === [] ? 'contacts.owner_id' : 'field(contacts.owner_id, '.implode(',', $ids).')'),
-        ];
+        return array_map(fn (array $m) => (int) $m['internal_id'], $members);
     }
 
     /**
