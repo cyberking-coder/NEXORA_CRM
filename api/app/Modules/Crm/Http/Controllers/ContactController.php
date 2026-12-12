@@ -24,11 +24,13 @@ use App\Modules\Crm\Support\Phone;
 use App\Modules\Crm\Support\Records;
 use App\Modules\Crm\Support\Search;
 use App\Modules\Crm\Support\Timeline;
+use App\Modules\Identity\Contracts\Members;
 use App\Modules\Identity\Contracts\Viewer;
 use App\Modules\Tenancy\Support\PlanLimits;
 use App\Modules\Tenancy\Support\Tenancy;
 use App\Support\Audit\Audit;
 use App\Support\Http\ProblemException;
+use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -53,15 +55,34 @@ final class ContactController
         private readonly People $people,
         private readonly Viewer $viewer,
         private readonly CustomFields $customFields,
+        private readonly Members $members,
     ) {}
 
     public function index(Request $request): JsonResponse
     {
         $query = $this->filtered($request)->with(['company', 'tags']);
-        [$items, $meta] = Listing::paginate($query, $request, self::SORTS);
+        [$items, $meta] = Listing::paginate($query, $request, self::SORTS + $this->nameSorts());
         $this->present->prime($items->pluck('owner_id'));
 
         return new JsonResponse(['data' => $items->map(fn (Contact $c) => $this->present->contact($c))->values(), 'meta' => $meta]);
+    }
+
+    /**
+     * Sorting by company or owner name. Owners live in Identity, so their order comes from the
+     * member list (a handful of people) as FIELD(owner_id, …) rather than a join.
+     *
+     * @return array<string, Expression>
+     */
+    private function nameSorts(): array
+    {
+        $members = $this->members->active();
+        usort($members, fn (array $a, array $b) => strnatcasecmp($a['name'], $b['name']));
+        $ids = array_map(fn (array $m) => (int) $m['internal_id'], $members);
+
+        return [
+            'company' => DB::raw('(select companies.name from companies where companies.id = contacts.company_id)'),
+            'owner' => DB::raw($ids === [] ? 'contacts.owner_id' : 'field(contacts.owner_id, '.implode(',', $ids).')'),
+        ];
     }
 
     /**

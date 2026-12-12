@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Crm\Support;
 
+use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -25,7 +26,7 @@ final class Listing
      * @template TModel of Model
      *
      * @param  Builder<TModel>  $query
-     * @param  array<string, string>  $sorts  public sort key → column
+     * @param  array<string, string|Expression>  $sorts  public sort key → column or expression
      * @return array{0: Collection<int, TModel>, 1: array{page: int, per_page: int, total: int, total_capped: bool, last_page: int, sort: string}}
      */
     public static function paginate(Builder $query, Request $request, array $sorts, string $defaultSort = '-created_at'): array

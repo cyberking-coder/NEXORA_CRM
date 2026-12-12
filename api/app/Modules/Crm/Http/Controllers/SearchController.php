@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Crm\Http\Controllers;
 
+use App\Modules\Crm\Http\Presenters\CrmPresenter;
 use App\Modules\Crm\Models\Company;
 use App\Modules\Crm\Models\Contact;
 use App\Modules\Crm\Models\Deal;
@@ -76,7 +77,7 @@ final class SearchController
         return new JsonResponse(['data' => $this->matches($type, $term, $limit, $id)]);
     }
 
-    /** @return list<array{id: string, name: string, detail: string|null, status: string|null}> */
+    /** @return list<array{id: string, name: string, detail: string|null, status: string|null, value?: string}> */
     private function matches(string $type, string $term, int $limit, ?string $id = null): array
     {
         if (! $this->viewer->can(self::PERMISSIONS[$type])) {
@@ -102,7 +103,7 @@ final class SearchController
                 $query = $this->records->visible(Deal::class)->with(['company', 'contact', 'stage']);
                 $rows = $this->filter($query, $term, ['name'], [], false)->orderByDesc('updated_at')->limit($limit)->get();
 
-                return array_values($rows->map(fn (Deal $d) => ['id' => $d->ulid, 'name' => $d->name, 'detail' => $d->company->name ?? $d->contact->name ?? null, 'status' => $d->stage->name])->all());
+                return array_values($rows->map(fn (Deal $d) => ['id' => $d->ulid, 'name' => $d->name, 'detail' => $d->company->name ?? $d->contact->name ?? null, 'status' => $d->stage->name, 'value' => CrmPresenter::money($d->value)])->all());
         }
     }
 

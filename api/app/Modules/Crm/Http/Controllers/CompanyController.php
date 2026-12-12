@@ -20,6 +20,7 @@ use App\Modules\Crm\Support\Search;
 use App\Modules\Crm\Support\Timeline;
 use App\Modules\Identity\Contracts\Viewer;
 use App\Support\Audit\Audit;
+use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
@@ -47,7 +48,7 @@ final class CompanyController
 
     public function index(Request $request): JsonResponse
     {
-        [$items, $meta] = Listing::paginate($this->filtered($request)->with('tags'), $request, self::SORTS, 'name');
+        [$items, $meta] = Listing::paginate($this->filtered($request)->with('tags'), $request, self::SORTS + self::statSorts(), 'name');
         $stats = $this->stats($items);
         $this->present->prime($items->pluck('owner_id'));
 
@@ -55,9 +56,29 @@ final class CompanyController
     }
 
     /** @return Builder<Company> */
+    /**
+     * Sorting by the figures the Companies table shows, as correlated subqueries.
+     *
+     * @return array<string, Expression>
+     */
+    private static function statSorts(): array
+    {
+        $open = 'from deals join deal_stages on deal_stages.id = deals.stage_id where deals.company_id = companies.id and deals.deleted_at is null and deal_stages.kind = \'open\'';
+
+        return [
+            'contacts' => DB::raw('(select count(*) from contacts where contacts.company_id = companies.id and contacts.deleted_at is null)'),
+            'open_deals' => DB::raw("(select count(*) {$open})"),
+            'pipeline_value' => DB::raw("(select coalesce(sum(deals.value), 0) {$open})"),
+        ];
+    }
+
     public function filtered(Request $request): Builder
     {
         $query = $this->records->visible(Company::class);
+        // One company by id, for links such as "Showing Acme" from a contact.
+        if ($ids = Listing::filterValues($request, 'id')) {
+            $query->whereIn('ulid', $ids);
+        }
         foreach (['industry', 'city', 'state', 'size'] as $field) {
             if ($values = Listing::filterValues($request, $field)) {
                 $query->whereIn($field, $values);

@@ -25,6 +25,7 @@ it('finds records by name, email prefix and phone digits across types', function
         ->and($byName['companies'][0]['name'])->toBe('Mehta Foods')
         ->and($byName['leads'][0]['name'])->toBe('Sana')
         ->and($byName['deals'][0]['name'])->toBe('Mehta annual supply')
+        ->and($byName['deals'][0]['value'])->toBe('50000.00')
         ->and($byName['invoices'])->toBe([]);
 
     expect($this->getJson('/api/v1/search?q=rohan@meh')->json('data.contacts.0.name'))->toBe('Rohan Mehta')

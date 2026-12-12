@@ -159,3 +159,51 @@ it('filters contacts by last-activity bucket', function () {
         ->and($ids('none'))->toBe([$none['id']])
         ->and($ids('today,none'))->toBe(collect([$recent['id'], $none['id']])->sort()->values()->all());
 });
+
+it('sorts contacts by company name and by owner name', function () {
+    $this->owner->forceFill(['name' => 'Zara Owner'])->save();
+    $this->signIn($this->owner);
+    $beta = $this->postJson('/api/v1/companies', ['name' => 'Beta Mills'])->json('data');
+    $alpha = $this->postJson('/api/v1/companies', ['name' => 'Alpha Steel'])->json('data');
+    $b = $this->postJson('/api/v1/contacts', newContact(['email' => 'b@x.in', 'phone' => null, 'company_id' => $beta['id']]))->json('data');
+    $a = $this->postJson('/api/v1/contacts', newContact(['email' => 'a@x.in', 'phone' => null, 'company_id' => $alpha['id'], 'owner_id' => $this->rep->ulid]))->json('data');
+
+    $ids = fn (string $sort) => collect($this->getJson("/api/v1/contacts?sort={$sort}")->assertOk()->json('data'))->pluck('id')->all();
+
+    expect($ids('company'))->toBe([$a['id'], $b['id']])
+        ->and($ids('-company'))->toBe([$b['id'], $a['id']])
+        // Priya Rep before Zara Owner.
+        ->and($ids('owner'))->toBe([$a['id'], $b['id']])
+        ->and($ids('-owner'))->toBe([$b['id'], $a['id']]);
+});
+
+it('sorts companies by their figures and shows one by id', function () {
+    $this->signIn($this->owner);
+    $few = $this->postJson('/api/v1/companies', ['name' => 'Few Contacts'])->json('data');
+    $many = $this->postJson('/api/v1/companies', ['name' => 'Many Contacts'])->json('data');
+    foreach (['m1@x.in', 'm2@x.in'] as $email) {
+        $this->postJson('/api/v1/contacts', newContact(['email' => $email, 'phone' => null, 'company_id' => $many['id']]))->assertCreated();
+    }
+    $this->postJson('/api/v1/contacts', newContact(['email' => 'f@x.in', 'phone' => null, 'company_id' => $few['id']]))->assertCreated();
+
+    $names = fn (string $query) => collect($this->getJson("/api/v1/companies?{$query}")->assertOk()->json('data'))->pluck('name')->all();
+
+    expect($names('sort=-contacts'))->toBe(['Many Contacts', 'Few Contacts'])
+        ->and($names('sort=contacts'))->toBe(['Few Contacts', 'Many Contacts'])
+        ->and($names('sort=-pipeline_value'))->toHaveCount(2)
+        ->and($names("filter[id]={$few['id']}"))->toBe(['Few Contacts']);
+});
+
+it('looks up one record by id for a form opened with it', function () {
+    $this->signIn($this->owner);
+    $first = $this->postJson('/api/v1/contacts', newContact(['email' => 'one@x.in', 'phone' => null]))->json('data');
+    $this->postJson('/api/v1/contacts', newContact(['email' => 'two@x.in', 'phone' => null, 'first_name' => 'Other']))->assertCreated();
+
+    $rows = $this->getJson("/api/v1/lookups/contact?id={$first['id']}")->assertOk()->json('data');
+
+    expect($rows)->toHaveCount(1)->and($rows[0]['id'])->toBe($first['id']);
+
+    // Someone who can't see the contact gets nothing back.
+    $this->newBrowser()->signIn($this->rep);
+    expect($this->getJson("/api/v1/lookups/contact?id={$first['id']}")->assertOk()->json('data'))->toBe([]);
+});

@@ -3,7 +3,7 @@ import liveBackend from "./api";
 
 describe("live backend before each module is connected", () => {
   it("fails with a clear error instead of returning data", async () => {
-    await expect(liveBackend.queryContacts()).rejects.toMatchObject({ code: "unavailable", details: { problem: "client.not_connected" } });
+    await expect(liveBackend.getFinance()).rejects.toMatchObject({ code: "unavailable", details: { problem: "client.not_connected" } });
   });
 
   it("has no signed-in person until the session loads", () => {
