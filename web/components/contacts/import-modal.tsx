@@ -20,7 +20,8 @@ const POLICIES: { value: DuplicatePolicy; label: string; description: string }[]
   { value: "update", label: "Update them", description: "Fill in the existing contact from the file." },
   { value: "create", label: "Create new ones", description: "Add a second contact anyway." },
 ];
-const POLL_MS = 1500;
+// Progress checks count towards the 120 requests a minute each person may make.
+const POLL_MS = 3000;
 
 const message = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 
@@ -297,7 +298,7 @@ export function ImportContactsModal({ open, onOpenChange }: { open: boolean; onO
               {fileName} · {formatCount(job.totalRows)} {pluralize(job.totalRows, "row")}
             </span>
           </p>
-          <div className="max-h-[45dvh] overflow-auto rounded-md border border-border scrollbar-thin">
+          <div className="max-h-[45dvh] overflow-auto rounded-md border border-border scrollbar-thin" role="region" aria-label="Columns in the file" tabIndex={0}>
             <table className="w-full border-separate border-spacing-0 text-body-sm">
               <caption className="sr-only">Match columns to fields</caption>
               <thead className="sticky top-0 z-10 bg-surface">
@@ -367,7 +368,7 @@ export function ImportContactsModal({ open, onOpenChange }: { open: boolean; onO
           <p className="text-body-sm text-text-secondary">
             Existing contacts: {POLICIES.find((p) => p.value === policy)?.label.toLowerCase()}. Rows with problems are skipped and listed in a report.
           </p>
-          <div className="max-h-[40dvh] overflow-auto rounded-md border border-border scrollbar-thin">
+          <div className="max-h-[40dvh] overflow-auto rounded-md border border-border scrollbar-thin" role="region" aria-label="First rows of the import" tabIndex={0}>
             <table className="w-full border-separate border-spacing-0 text-body-sm">
               <caption className="sr-only">First rows of the import</caption>
               <thead className="sticky top-0 z-10 bg-surface">

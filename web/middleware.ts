@@ -10,6 +10,10 @@ export function middleware(request: NextRequest) {
   const dev = process.env.NODE_ENV === "development";
   const api = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
   const apiOrigin = api ? new URL(api).origin : "";
+  // Files go from the browser straight to storage with a signed URL (D-027), so the bucket's
+  // origin may be called too. Nothing else is.
+  const upload = (process.env.NEXT_PUBLIC_UPLOAD_ORIGIN ?? "").trim();
+  const uploadOrigin = upload ? new URL(upload).origin : "";
 
   const csp = [
     "default-src 'self'",
@@ -17,7 +21,7 @@ export function middleware(request: NextRequest) {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
-    `connect-src 'self'${apiOrigin ? ` ${apiOrigin}` : ""}${dev ? " ws:" : ""}`,
+    `connect-src 'self'${apiOrigin ? ` ${apiOrigin}` : ""}${uploadOrigin ? ` ${uploadOrigin}` : ""}${dev ? " ws:" : ""}`,
     `form-action 'self'${apiOrigin ? ` ${apiOrigin}` : ""}`,
     "frame-ancestors 'none'",
     "base-uri 'self'",

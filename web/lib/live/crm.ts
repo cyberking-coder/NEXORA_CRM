@@ -3,7 +3,7 @@
  * models the screens already use (lib/api-contract.ts). Nothing here invents data: a section
  * the API leaves empty (finance until Phase 4) stays empty or zero.
  */
-import { ApiError, resolveRange } from "@/lib/api-core";
+import { ApiError, emitChange, resolveRange } from "@/lib/api-core";
 import type {
   ActivityItem,
   CompanyQuery,
@@ -568,9 +568,11 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function startImport(file: File): Promise<ImportJob> {
   let uploaded = await uploadFile(file, "import");
-  // The safety check runs in the background; wait for it (a minute at most).
-  for (let i = 0; uploaded.status === "verifying" && i < 60; i++) {
-    await sleep(1000);
+  // The safety check runs in the background; wait for it (90 s at most), asking less often as time passes.
+  for (let i = 0, waited = 0; uploaded.status === "verifying" && waited < 90_000; i++) {
+    const delay = Math.min(1000 * (i + 1), 5000); // 1, 2, 3, 4, 5, 5… s
+    await sleep(delay);
+    waited += delay;
     uploaded = await get<ApiFile>(`/files/${uploaded.id}`);
   }
   if (uploaded.status === "rejected") throw new ApiError(`This file was refused: ${uploaded.reject_reason ?? "it failed the safety check"}.`, "validation");
@@ -591,8 +593,16 @@ export async function runImport(id: ID): Promise<ImportJob> {
   return toImportJob(await send<ApiImport>("POST", `/imports/${id}/start`));
 }
 
+// An import runs in the background: when it ends, open lists refresh once.
+const finishedImports = new Set<ID>();
+
 export async function getImport(id: ID): Promise<ImportJob> {
-  return toImportJob(await get<ApiImport>(`/imports/${id}`));
+  const job = toImportJob(await get<ApiImport>(`/imports/${id}`));
+  if ((job.status === "completed" || job.status === "failed") && !finishedImports.has(id)) {
+    finishedImports.add(id);
+    emitChange();
+  }
+  return job;
 }
 
 export async function undoImport(id: ID): Promise<ImportJob> {

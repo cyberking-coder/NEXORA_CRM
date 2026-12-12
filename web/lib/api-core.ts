@@ -51,8 +51,17 @@ export function subscribe(listener: Listener) {
     listeners.delete(listener);
   };
 }
+// Several writes in a row (a bulk change and its undo, a document upload) refresh open views
+// once: every open list refetches on a change, and the API allows 120 requests a minute per
+// person (spec §6).
+const CHANGE_DEBOUNCE_MS = 150;
+let pendingChange: ReturnType<typeof setTimeout> | null = null;
 export function emitChange() {
-  listeners.forEach((l) => l());
+  if (pendingChange) clearTimeout(pendingChange);
+  pendingChange = setTimeout(() => {
+    pendingChange = null;
+    listeners.forEach((l) => l());
+  }, CHANGE_DEBOUNCE_MS);
 }
 
 // ── IST date ranges ─────────────────────────────────────────────────────────────────────
