@@ -137,10 +137,10 @@ async function send<T>(method: Method, path: string, opts: RequestOptions = {}):
     if (err instanceof DOMException && err.name === "AbortError") throw err;
     throw new ApiError("Can't reach the server. Check your connection and try again.", "network");
   }
-  // Over the per-person limit: a read waits as long as the API asks (at most 5 s) and tries
+  // Over the per-person limit: a read waits as long as the API asks (at most 10 s) and tries
   // once more. Writes are not repeated here; the screen offers Retry.
   if (res.status === 429 && !write && !opts.retried) {
-    const wait = Math.min(5, Number(res.headers.get("retry-after")) || 2) * 1000;
+    const wait = Math.min(10, Number(res.headers.get("retry-after")) || 2) * 1000;
     await new Promise((r) => setTimeout(r, wait));
     return send<T>(method, path, { ...opts, retried: true });
   }

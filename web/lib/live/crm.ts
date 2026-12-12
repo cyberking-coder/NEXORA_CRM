@@ -688,16 +688,26 @@ export async function createDeal(input: NewDealInput): Promise<DealCard> {
 // ── Tasks ───────────────────────────────────────────────────────────────────────────────
 
 /** Open tasks (soonest first, up to 100) then the 25 most recently due done ones (D-098). */
+// Completed tasks change only when someone ticks or unticks one, so the second request is
+// reused for a minute unless this browser changed a task (D-102). Open tasks are always fresh.
+const DONE_TASKS_TTL_MS = 60_000;
+let doneTasks: { at: number; items: ApiTask[] } | null = null;
+
 export async function listTasks(): Promise<TaskItem[]> {
+  const fresh = doneTasks !== null && Date.now() - doneTasks.at < DONE_TASKS_TTL_MS;
   const [open, done] = await Promise.all([
     request<{ data: ApiTask[] }>("GET", "/tasks", { query: { "filter[when]": "open", sort: "due_at", per_page: 100 } }),
-    request<{ data: ApiTask[] }>("GET", "/tasks", { query: { "filter[when]": "done", sort: "-due_at", per_page: 25 } }),
+    fresh && doneTasks ? Promise.resolve({ data: doneTasks.items }) : request<{ data: ApiTask[] }>("GET", "/tasks", { query: { "filter[when]": "done", sort: "-due_at", per_page: 25 } }),
   ]);
+  if (!fresh) doneTasks = { at: Date.now(), items: done.data };
   return [...open.data, ...done.data].map(toTaskItem);
 }
 
 export async function setTaskDone(id: ID, done: boolean): Promise<TaskItem> {
-  return toTaskItem(await send<ApiTask>("PATCH", `/tasks/${id}`, { done }));
+  doneTasks = null;
+  const task = await send<ApiTask>("PATCH", `/tasks/${id}`, { done });
+  doneTasks = null; // a list read during the write may have cached the old state
+  return toTaskItem(task);
 }
 
 export async function createTask(input: NewTaskInput): Promise<TaskItem> {
