@@ -55,7 +55,6 @@ final class CompanyController
         return new JsonResponse(['data' => $items->map(fn (Company $c) => $this->present->company($c, $stats[$c->id] ?? []))->values(), 'meta' => $meta]);
     }
 
-    /** @return Builder<Company> */
     /**
      * Sorting by the figures the Companies table shows, as correlated subqueries.
      *
@@ -72,6 +71,7 @@ final class CompanyController
         ];
     }
 
+    /** @return Builder<Company> */
     public function filtered(Request $request): Builder
     {
         $query = $this->records->visible(Company::class);
