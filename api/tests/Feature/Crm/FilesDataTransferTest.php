@@ -132,6 +132,22 @@ it('imports contacts: suggested mapping, preview, run, report and undo', functio
     assertProblem($this->postJson("/api/v1/imports/{$import['id']}/undo"), 409, 'imports.undo_expired');
 });
 
+it('imports only as many contacts as the plan still allows', function () {
+    $this->signIn($this->owner);
+    $this->postJson('/api/v1/contacts', ['first_name' => 'Existing', 'email' => 'e@x.in', 'source' => 'Website'])->assertCreated();
+    $this->tenant->plan->forceFill(['limits' => array_merge($this->tenant->plan->limits, ['contacts' => 3])])->save();
+    $file = upload($this, 'contacts.csv', "Name,Email\nA,a@x.in\nB,b@x.in\nC,c@x.in\nExisting,e@x.in\n", 'import', 'text/csv');
+    $import = $this->postJson('/api/v1/imports', ['entity' => 'contact', 'file_id' => $file['id']])->assertCreated()->json('data');
+    $this->postJson("/api/v1/imports/{$import['id']}/preview", ['mapping' => ['Name' => 'first_name', 'Email' => 'email'], 'duplicate_policy' => 'update'])->assertOk();
+
+    $this->postJson("/api/v1/imports/{$import['id']}/start")->assertStatus(202);
+
+    // One existing + two new fill the limit of 3; the third new row is refused, the update still applies.
+    $result = $this->getJson("/api/v1/imports/{$import['id']}")->assertOk()->json('data');
+    expect($result['created'])->toBe(2)->and($result['updated'])->toBe(1)->and($result['failed'])->toBe(1)->and($result['has_report'])->toBeTrue();
+    app(Tenancy::class)->run($this->tenant, fn () => expect(Contact::query()->count())->toBe(3));
+});
+
 it('needs the required field mapped and the import permission', function () {
     $this->signIn($this->owner);
     $file = upload($this, 'leads.csv', "Email\na@b.in\n", 'import', 'text/csv');

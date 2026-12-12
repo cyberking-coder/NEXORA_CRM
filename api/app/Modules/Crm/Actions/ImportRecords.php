@@ -15,6 +15,7 @@ use App\Modules\Crm\Support\Notifier;
 use App\Modules\Crm\Support\Phone;
 use App\Modules\Crm\Support\Spreadsheet;
 use App\Modules\Identity\Contracts\Members;
+use App\Modules\Tenancy\Support\PlanLimits;
 use App\Modules\Tenancy\Support\Tenancy;
 use App\Support\Audit\Audit;
 use App\Support\Http\ProblemException;
@@ -56,10 +57,15 @@ final class ImportRecords
     /** @var array<string, int>|null email → user id */
     private ?array $owners = null;
 
+    /** New leads or contacts the plan still allows during this run; null = no limit. */
+    private ?int $room = null;
+
     public function __construct(
         private readonly Members $members,
         private readonly CustomFields $customFields,
         private readonly Files $files,
+        private readonly Tenancy $tenancy,
+        private readonly PlanLimits $limits,
     ) {}
 
     /** @return array<string, array{label: string, required: bool}> */
@@ -208,6 +214,7 @@ final class ImportRecords
         $failures = [];
         $seen = [];
         $chunk = [];
+        $this->room = $this->roomOnPlan($import->entity);
         try {
             foreach ($this->mapped($import, (array) $import->mapping) as $rowNumber => $row) {
                 [$attributes, $error] = $this->normalise($import->entity, $row);
@@ -227,14 +234,14 @@ final class ImportRecords
                 if ($key !== null) {
                     $seen[$key] = true;
                 }
-                $chunk[] = $attributes;
+                $chunk[] = [$rowNumber, $attributes, array_values($row)];
                 if (count($chunk) === Import::CHUNK) {
-                    $this->write($import, $chunk);
+                    array_push($failures, ...$this->write($import, $chunk));
                     $chunk = [];
                 }
             }
             if ($chunk !== []) {
-                $this->write($import, $chunk);
+                array_push($failures, ...$this->write($import, $chunk));
             }
             $import->forceFill(['status' => 'completed', 'finished_at' => now(), 'report_file_id' => $failures === [] ? null : $this->report($import, $failures)->id])->save();
         } catch (\Throwable $e) {
@@ -479,12 +486,19 @@ final class ImportRecords
     }
 
     /** @param list<array<string, mixed>> $chunk */
-    private function write(Import $import, array $chunk): void
+    /**
+     * Writes one chunk and returns the report rows of what the plan limit refused.
+     *
+     * @param  list<array{0: int, 1: array<string, mixed>, 2: list<mixed>}>  $chunk  row number, attributes, raw cells
+     * @return list<list<mixed>>
+     */
+    private function write(Import $import, array $chunk): array
     {
-        $existing = $this->existing($import->entity, $chunk);
+        $existing = $this->existing($import->entity, array_column($chunk, 1));
         $class = $this->modelClass($import->entity);
-        DB::transaction(function () use ($import, $chunk, $existing, $class): void {
-            foreach ($chunk as $i => $attributes) {
+        $refused = [];
+        DB::transaction(function () use ($import, $chunk, $existing, $class, &$refused): void {
+            foreach ($chunk as $i => [$rowNumber, $attributes, $raw]) {
                 $tags = $attributes['_tags'];
                 $custom = $attributes['_custom'] ?? [];
                 unset($attributes['_tags'], $attributes['_custom']);
@@ -514,6 +528,15 @@ final class ImportRecords
                         continue;
                     }
                 }
+                if ($this->room !== null && $this->room <= 0) {
+                    $import->failed_count++;
+                    $refused[] = [$rowNumber, 'Over your plan’s contact limit', ...$raw];
+
+                    continue;
+                }
+                if ($this->room !== null) {
+                    $this->room--;
+                }
                 $defaults = match ($import->entity) {
                     'lead' => ['status' => 'New', 'lifecycle' => 'Lead', 'owner_id' => $import->created_by],
                     'contact' => ['status' => 'New', 'owner_id' => $import->created_by],
@@ -527,6 +550,20 @@ final class ImportRecords
             $import->processed_rows += count($chunk);
             $import->save();
         });
+
+        return $refused;
+    }
+
+    /** Leads and contacts count against the plan's contact limit (companies do not). */
+    private function roomOnPlan(string $entity): ?int
+    {
+        if (! in_array($entity, ['lead', 'contact'], true)) {
+            return null;
+        }
+        $tenant = $this->tenancy->require();
+        $max = $tenant->plan->limit('contacts');
+
+        return $max === null ? null : max(0, $max - $this->limits->used($tenant, 'contacts'));
     }
 
     /**
