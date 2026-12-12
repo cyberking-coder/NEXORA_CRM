@@ -44,6 +44,7 @@ Route::middleware('tenant.app')->group(function () use ($ulid) {
     // ── Contacts ────────────────────────────────────────────────────────────────────────
     Route::get('contacts', [ContactController::class, 'index'])->middleware('allowed:contacts.view')->name('contacts.index');
     Route::post('contacts', [ContactController::class, 'store'])->middleware('allowed:contacts.create')->name('contacts.store');
+    Route::get('contacts/facets', [ContactController::class, 'facets'])->middleware('allowed:contacts.view')->name('contacts.facets');
     Route::post('contacts/delete', [ContactController::class, 'destroy'])->middleware('allowed:contacts.delete')->name('contacts.destroy');
     Route::post('contacts/restore', [ContactController::class, 'restore'])->middleware('allowed:contacts.delete')->name('contacts.restore');
     Route::get('contacts/{contact}', [ContactController::class, 'show'])->middleware('allowed:contacts.view')->name('contacts.show')->where('contact', $ulid);

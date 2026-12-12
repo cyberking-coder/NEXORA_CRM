@@ -1,8 +1,9 @@
 "use client";
 
+import { RecordPicker } from "@/components/forms/record-picker";
 import { Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { contactOptions, createInvoice } from "@/lib/api";
+import { createInvoice } from "@/lib/api";
 import { formatDate, formatINR } from "@/lib/format";
 import { focusFirstError, fromDateInput, parseAmount, toDateInput, useForm, type Errors } from "@/lib/form";
 import { invoiceTotals, type LineItem } from "@/lib/types";
@@ -55,7 +56,6 @@ export function NewInvoiceModal({ open, onOpenChange, defaults }: { open: boolea
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
   const ref = useRef<HTMLDivElement>(null);
-  const contacts = useMemo(() => (open ? contactOptions().map((c) => ({ value: c.id, label: c.name, description: c.companyName ?? undefined })) : []), [open]);
   const totals = invoiceTotals({ items: toItems(form.values.items), intraState: true, paid: 0, status: "Draft" });
 
   const setItem = (index: number, patch: Partial<ItemDraft>) => form.set("items", form.values.items.map((it, i) => (i === index ? { ...it, ...patch } : it)));
@@ -105,7 +105,7 @@ export function NewInvoiceModal({ open, onOpenChange, defaults }: { open: boolea
         {summary.length > 1 && <ErrorSummary errors={summary} />}
         <FormSection title="Customer and dates">
           <Field label="Customer" required error={form.errors.contactId}>
-            <Select value={form.values.contactId || null} onChange={(v) => form.set("contactId", v)} onBlur={() => form.blur("contactId")} placeholder="Search contacts" options={contacts} />
+            <RecordPicker type="contact" value={form.values.contactId || null} onChange={(v) => form.set("contactId", v)} onBlur={() => form.blur("contactId")} placeholder="Search contacts" />
           </Field>
           <FieldPair>
             <Field label="Issue date" required error={form.errors.issueDate} helper={form.values.issueDate ? formatDate(fromDateInput(form.values.issueDate)) : undefined}>

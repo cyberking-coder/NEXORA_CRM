@@ -123,3 +123,39 @@ it('validates contact input', function () {
     assertProblem($response, 422, 'validation.failed');
     expect($response->json('errors'))->toHaveKeys(['first_name', 'email']);
 });
+
+it('offers filter facets and view counts for the contacts the viewer can see', function () {
+    $this->signIn($this->owner);
+    $company = $this->postJson('/api/v1/companies', ['name' => 'Kapoor Steel'])->json('data');
+    $this->postJson('/api/v1/contacts', newContact(['email' => 'a@k.in', 'phone' => null, 'city' => 'Pune', 'tags' => ['Hot'], 'company_id' => $company['id']]))->assertCreated();
+    $this->postJson('/api/v1/contacts', newContact(['email' => 'b@k.in', 'phone' => null, 'city' => 'Nagpur', 'owner_id' => $this->rep->ulid]))->assertCreated();
+
+    $facets = $this->getJson('/api/v1/contacts/facets')->assertOk()->json('data');
+
+    expect($facets['tags'])->toBe(['Hot'])
+        ->and($facets['cities'])->toBe(['Nagpur', 'Pune'])
+        ->and($facets['companies'][0]['name'])->toBe('Kapoor Steel')
+        ->and($facets['counts'])->toBe(['all' => 2, 'mine' => 1, 'new' => 2, 'hot' => 1]);
+
+    $this->newBrowser()->signIn($this->rep);
+    expect($this->getJson('/api/v1/contacts/facets')->json('data.counts.all'))->toBe(1);
+});
+
+it('filters contacts by last-activity bucket', function () {
+    $this->signIn($this->owner);
+    $recent = $this->postJson('/api/v1/contacts', newContact(['email' => 'r@x.in', 'phone' => null]))->json('data');
+    $old = $this->postJson('/api/v1/contacts', newContact(['email' => 'o@x.in', 'phone' => null]))->json('data');
+    $none = $this->postJson('/api/v1/contacts', newContact(['email' => 'n@x.in', 'phone' => null]))->json('data');
+    app(Tenancy::class)->run($this->tenant, function () use ($recent, $old, $none) {
+        Contact::query()->where('ulid', $recent['id'])->update(['last_activity_at' => now()->subHours(2)]);
+        Contact::query()->where('ulid', $old['id'])->update(['last_activity_at' => now()->subDays(45)]);
+        Contact::query()->where('ulid', $none['id'])->update(['last_activity_at' => null]);
+    });
+
+    $ids = fn (string $f) => collect($this->getJson("/api/v1/contacts?filter[activity]={$f}")->json('data'))->pluck('id')->sort()->values()->all();
+
+    expect($ids('today'))->toBe([$recent['id']])
+        ->and($ids('older'))->toBe([$old['id']])
+        ->and($ids('none'))->toBe([$none['id']])
+        ->and($ids('today,none'))->toBe(collect([$recent['id'], $none['id']])->sort()->values()->all());
+});

@@ -1,11 +1,11 @@
 "use client";
 
-import type { ColumnDef } from "@tanstack/react-table";
+import type { ColumnDef, SortingState } from "@tanstack/react-table";
 import { BookmarkPlus, Download, ExternalLink, Mail, MessageCircle, Phone, Plus, Rows3, Rows4, Tag, Trash2, Upload, UserRoundPen, Users, ArrowRightLeft } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { bulkUpdateContacts, currentUser, deleteContacts, listContacts, restoreContactFields, restoreContacts, type ContactRow } from "@/lib/api";
+import { bulkUpdateContacts, contactFacets, deleteContacts, exportContacts, queryContacts, restoreContactFields, restoreContacts, type ActivityBucket, type ContactQuery, type ContactRow } from "@/lib/api";
 import { downloadCsv, toCsv } from "@/lib/csv";
 import { formatCount, formatDate, formatDateTime, formatPhone, MISSING, phoneHref, whatsappHref } from "@/lib/format";
 import { useLocalStorage, useQuery, useUrlState, useViewport } from "@/lib/hooks";
@@ -34,8 +34,7 @@ import { toast } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ImportContactsModal } from "./import-modal";
 
-const DAY = 86_400_000;
-type ActivityFilter = "today" | "7d" | "30d" | "older" | "none";
+type ActivityFilter = ActivityBucket;
 const ACTIVITY_OPTIONS: { value: ActivityFilter; label: string }[] = [
   { value: "today", label: "Today" },
   { value: "7d", label: "Last 7 days" },
@@ -74,23 +73,14 @@ const COLUMN_DEFAULTS: ColumnSetting[] = [
 // Tablet hides Phone, Lead source and Last activity behind the Columns control (spec 10).
 const TABLET_HIDDEN = new Set(["phone", "leadSource", "lastActivity"]);
 
-function matchesActivity(c: ContactRow, f: ActivityFilter, now: number) {
-  if (f === "none") return !c.lastActivityAt;
-  if (!c.lastActivityAt) return false;
-  const age = now - Date.parse(c.lastActivityAt);
-  if (f === "today") return age < DAY;
-  if (f === "7d") return age < 7 * DAY;
-  if (f === "30d") return age < 30 * DAY;
-  return age >= 30 * DAY;
-}
+const DEFAULT_SORT: SortingState = [{ id: "lastActivity", desc: true }];
 
 export function ContactsView() {
   const router = useRouter();
   const url = useUrlState();
   const openCreate = useCreate();
   const viewport = useViewport();
-  const q = useQuery("contacts", listContacts);
-  const me = currentUser();
+  const facets = useQuery("contacts-facets", contactFacets);
 
   // ── URL-backed filter state ──
   const view = url.get("view") ?? "all";
@@ -112,40 +102,37 @@ export function ContactsView() {
   const [viewName, setViewName] = useState("");
   const [toDelete, setToDelete] = useState<ContactRow[] | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [now, setNow] = useState(0);
-  useEffect(() => setNow(Date.now()), [q.data]);
+  const [paging, setPaging] = useState({ pageIndex: 0, pageSize: 25 });
+  const [sorting, setSorting] = useState<SortingState>(DEFAULT_SORT);
 
   const columnsSetting = useMemo(() => columnsPref ?? COLUMN_DEFAULTS.map((c) => ({ ...c, visible: viewport === "tablet" ? !TABLET_HIDDEN.has(c.id) : c.visible })), [columnsPref, viewport]);
 
-  const data = q.data;
-  const team = data?.team ?? [];
+  const team = facets.data?.team ?? [];
   const ownerName = (id: string) => team.find((m) => m.id === id)?.name ?? "Unassigned";
 
-  const filtered = useMemo(() => {
-    if (!data) return [];
-    const s = search.toLowerCase();
-    const digits = s.replace(/\D/g, "");
-    return data.contacts.filter((c) => {
-      if (view === "mine" && c.ownerId !== me.id) return false;
-      if (view === "new" && now - Date.parse(c.createdAt) > 7 * DAY) return false;
-      if (view === "hot" && !c.tags.includes("Hot")) return false;
-      if (s) {
-        const hay = `${c.name} ${c.email} ${c.companyName ?? ""}`.toLowerCase();
-        if (!hay.includes(s) && !(digits.length >= 3 && c.phone.includes(digits))) return false;
-      }
-      if (statuses.length && !statuses.includes(c.status)) return false;
-      if (owners.length && !owners.includes(c.ownerId)) return false;
-      if (sources.length && !sources.includes(c.leadSource)) return false;
-      if (activity.length && !activity.some((a) => matchesActivity(c, a, now))) return false;
-      if (tags.length && !tags.some((t) => c.tags.includes(t))) return false;
-      if (cities.length && !(c.city && cities.includes(c.city))) return false;
-      if (companies.length && !(c.companyId && companies.includes(c.companyId))) return false;
-      if (created && now - Date.parse(c.createdAt) > Number(created) * DAY) return false;
-      return true;
-    });
-  }, [data, search, view, statuses, owners, sources, activity, tags, cities, companies, created, now, me.id]);
-
+  // The server filters, sorts and pages (D-023); the URL keeps the filters.
   const filterKey = url.params.toString();
+  useEffect(() => setPaging((p) => ({ ...p, pageIndex: 0 })), [filterKey]);
+  const contactQuery: ContactQuery = {
+    view,
+    q: search,
+    statuses,
+    owners,
+    sources,
+    activity,
+    tags,
+    cities,
+    companies,
+    createdDays: created ? Number(created) : null,
+    page: paging.pageIndex,
+    pageSize: paging.pageSize,
+    sort: sorting[0] ?? null,
+  };
+  const queryKey = JSON.stringify(contactQuery);
+  const q = useQuery(`contacts:${queryKey}`, () => queryContacts(contactQuery), { keepPrevious: true });
+  const data = q.data;
+  const filtersActive = !!(search || statuses.length || owners.length || sources.length || activity.length || tags.length || cities.length || companies.length || created || view !== "all");
+
   const clearFilters = () => url.set({ q: null, status: null, owner: null, source: null, activity: null, tags: null, city: null, company: null, created: null });
 
   // ── Mutations ──
@@ -186,6 +173,19 @@ export function ContactsView() {
     } catch (e) {
       console.error(e);
       toast.error("Couldn’t add the tag", { onRetry: () => addTag(rows, tag, clear) });
+    }
+  };
+  const exportContactsAs = async (ids: string[] | null) => {
+    try {
+      const result = await exportContacts(contactQuery, ids);
+      if (result.kind === "queued") {
+        toast.success(`Preparing ${formatCount(result.count)} ${pluralize(result.count, "contact")} for export`, { description: "We’ll email you a download link when the file is ready." });
+        return;
+      }
+      exportRows(result.rows);
+    } catch (e) {
+      console.error(e);
+      toast.error("Couldn’t export contacts", { onRetry: () => exportContactsAs(ids) });
     }
   };
   const exportRows = (rows: ContactRow[]) => {
@@ -380,14 +380,14 @@ export function ContactsView() {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
-          {(data?.tags ?? []).map((t) => (
+          {(facets.data?.tags ?? []).map((t) => (
             <DropdownMenuItem key={t} onSelect={() => addTag(rows, t, clear)}>
               {t}
             </DropdownMenuItem>
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
-      <Button variant="secondary" size="sm" icon={<Download strokeWidth={1.5} aria-hidden="true" />} onClick={() => exportRows(rows)}>
+      <Button variant="secondary" size="sm" icon={<Download strokeWidth={1.5} aria-hidden="true" />} onClick={() => exportContactsAs(rows.map((r) => r.id))}>
         Export
       </Button>
       <Button
@@ -413,7 +413,7 @@ export function ContactsView() {
     ...activity.map((v) => ({ key: `activity-${v}`, label: `Last activity: ${ACTIVITY_OPTIONS.find((o) => o.value === v)?.label}`, onRemove: () => url.set({ activity: activity.filter((x) => x !== v) }) })),
     ...tags.map((v) => ({ key: `tag-${v}`, label: `Tag: ${v}`, onRemove: () => url.set({ tags: tags.filter((x) => x !== v) }) })),
     ...cities.map((v) => ({ key: `city-${v}`, label: `City: ${v}`, onRemove: () => url.set({ city: cities.filter((x) => x !== v) }) })),
-    ...companies.map((v) => ({ key: `company-${v}`, label: `Company: ${data?.companies.find((c) => c.id === v)?.name ?? v}`, onRemove: () => url.set({ company: companies.filter((x) => x !== v) }) })),
+    ...companies.map((v) => ({ key: `company-${v}`, label: `Company: ${facets.data?.companies.find((c) => c.id === v)?.name ?? v}`, onRemove: () => url.set({ company: companies.filter((x) => x !== v) }) })),
     ...(created ? [{ key: "created", label: `Created: ${CREATED_OPTIONS.find((o) => o.value === created)?.label}`, onRemove: () => url.set({ created: null }) }] : []),
   ];
 
@@ -440,16 +440,14 @@ export function ContactsView() {
         <FilterChip label="Owner" options={ownerOptions} values={owners} onChange={(v) => url.set({ owner: v })} />
         <FilterChip label="Lead source" options={LEAD_SOURCES.map((s) => ({ value: s, label: s }))} values={sources} onChange={(v) => url.set({ source: v })} />
         <FilterChip label="Last activity" options={ACTIVITY_OPTIONS} values={activity} onChange={(v) => url.set({ activity: v })} />
-        <FilterChip label="Tags" options={(data?.tags ?? []).map((t) => ({ value: t, label: t }))} values={tags} onChange={(v) => url.set({ tags: v })} />
+        <FilterChip label="Tags" options={(facets.data?.tags ?? []).map((t) => ({ value: t, label: t }))} values={tags} onChange={(v) => url.set({ tags: v })} />
         <MoreFilters
           key={`${cities.join()}|${companies.join()}|${created}`}
           cities={cities}
           companies={companies}
           created={created}
-          cityOptions={Array.from(new Set((data?.contacts ?? []).map((c) => c.city).filter((c): c is string => !!c)))
-            .sort()
-            .map((c) => ({ value: c, label: c }))}
-          companyOptions={(data?.companies ?? []).map((c) => ({ value: c.id, label: c.name }))}
+          cityOptions={(facets.data?.cities ?? []).map((c) => ({ value: c, label: c }))}
+          companyOptions={(facets.data?.companies ?? []).map((c) => ({ value: c.id, label: c.name }))}
           onApply={(v) => url.set(v)}
         />
       </div>
@@ -457,28 +455,20 @@ export function ContactsView() {
     </div>
   );
 
-  const total = data?.contacts.length ?? 0;
-  const viewCounts = useMemo<Record<string, number>>(() => {
-    if (!data) return {} as Record<string, number>;
-    return {
-      all: data.contacts.length,
-      mine: data.contacts.filter((c) => c.ownerId === me.id).length,
-      new: data.contacts.filter((c) => now - Date.parse(c.createdAt) <= 7 * DAY).length,
-      hot: data.contacts.filter((c) => c.tags.includes("Hot")).length,
-    };
-  }, [data, me.id, now]);
+  const viewCounts: Partial<Record<string, number>> = facets.data?.counts ?? {};
+  const total = facets.data?.counts.all ?? data?.total ?? 0;
 
   return (
     <div className="min-w-0">
       <PageHeader
         title="Contacts"
-        titleSuffix={data ? <span className="text-body-sm text-text-secondary tabular">{formatCount(total)} contacts</span> : null}
+        titleSuffix={facets.data ? <span className="text-body-sm text-text-secondary tabular">{formatCount(total)} contacts</span> : null}
         actions={
           <>
             <Button variant="secondary" icon={<Upload strokeWidth={1.5} aria-hidden="true" />} onClick={() => setImportOpen(true)}>
               Import
             </Button>
-            <Button variant="secondary" icon={<Download strokeWidth={1.5} aria-hidden="true" />} onClick={() => exportRows(filtered)} disabled={!filtered.length}>
+            <Button variant="secondary" icon={<Download strokeWidth={1.5} aria-hidden="true" />} onClick={() => exportContactsAs(null)} disabled={!data?.total}>
               Export
             </Button>
             <Button variant="primary" className="max-sm:hidden" icon={<Plus strokeWidth={1.5} aria-hidden="true" />} onClick={() => openCreate("contact")}>
@@ -501,7 +491,7 @@ export function ContactsView() {
         <div className="flex items-end gap-2 border-b border-border">
           <TabsList aria-label="Saved views" className="flex-1 border-b-0">
             {BUILT_IN_VIEWS.map((v) => (
-              <TabsTrigger key={v.id} value={v.id} aria-controls={undefined} count={data ? viewCounts[v.id] : undefined}>
+              <TabsTrigger key={v.id} value={v.id} aria-controls={undefined} count={viewCounts[v.id]}>
                 {v.label}
               </TabsTrigger>
             ))}
@@ -524,7 +514,7 @@ export function ContactsView() {
           <SkeletonGroup visible={q.showSkeleton} label="Loading contacts">
             <TableSkeleton rows={8} columns={viewport === "mobile" ? 2 : 7} selectable />
           </SkeletonGroup>
-        ) : total === 0 ? (
+        ) : data.total === 0 && !filtersActive ? (
           <EmptyState
             icon={Users}
             title="No contacts yet"
@@ -542,7 +532,7 @@ export function ContactsView() {
           />
         ) : (
           <DataTable
-            data={filtered}
+            data={data.rows}
             columns={columns}
             getRowId={(c) => c.id}
             caption="Contacts"
@@ -555,8 +545,20 @@ export function ContactsView() {
             density={density}
             columnVisibility={visibility}
             columnOrder={order}
-            initialSorting={[{ id: "lastActivity", desc: true }]}
             resetKey={filterKey}
+            server={{
+              total: data.total,
+              pageIndex: paging.pageIndex,
+              pageSize: paging.pageSize,
+              sorting,
+              loading: q.fetching,
+              onPageChange: (pageIndex) => setPaging((p) => ({ ...p, pageIndex })),
+              onPageSizeChange: (pageSize) => setPaging({ pageIndex: 0, pageSize }),
+              onSortingChange: (next) => {
+                setSorting(next);
+                setPaging((p) => ({ ...p, pageIndex: 0 }));
+              },
+            }}
             isMobile={viewport === "mobile"}
             mobileCard={(c) => (
               <MobileRowCard href={`/contacts/${c.id}`} leading={<Avatar name={c.name} size={40} decorative />} primary={c.name} secondary={c.companyName ?? c.email} value={<ContactStatusBadge status={c.status} />} />

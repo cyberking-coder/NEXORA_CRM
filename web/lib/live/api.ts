@@ -17,17 +17,14 @@ const pending =
   (what: string, phase: number) =>
   (): Promise<never> =>
     Promise.reject(notConnected(what, phase));
-const pendingSync =
-  (what: string, phase: number) =>
-  (): never => {
-    throw notConnected(what, phase);
-  };
 
 const liveBackend = {
   currentUser: sessionUser,
   teamMembers: sessionTeam,
   getDashboard: pending("The dashboard", 3),
-  listContacts: pending("Contacts", 3),
+  queryContacts: pending("Contacts", 3),
+  contactFacets: pending("Contacts", 3),
+  exportContacts: pending("Exports", 3),
   getContact: pending("Contact details", 3),
   updateContact: pending("Editing contacts", 3),
   bulkUpdateContacts: pending("Bulk contact updates", 3),
@@ -38,7 +35,13 @@ const liveBackend = {
   addActivity: pending("Logging activity", 3),
   uploadDocuments: pending("Document upload", 3),
   regenerateSummary: pending("AI summaries", 9),
-  listCompanies: pending("Companies", 3),
+  queryCompanies: pending("Companies", 3),
+  startImport: pending("Imports", 3),
+  previewImport: pending("Imports", 3),
+  runImport: pending("Imports", 3),
+  getImport: pending("Imports", 3),
+  undoImport: pending("Imports", 3),
+  importReportUrl: pending("Imports", 3),
   listDeals: pending("The pipeline", 3),
   moveDeal: pending("Moving deals", 3),
   createDeal: pending("Creating deals", 3),
@@ -55,8 +58,7 @@ const liveBackend = {
   listNotifications: pending("Notifications", 3),
   markNotificationsRead: pending("Notifications", 3),
   search: pending("Search", 3),
-  contactOptions: pendingSync("Contact lookups", 3),
-  companyOptions: pendingSync("Company lookups", 3),
+  lookupRecords: pending("Record lookups", 3),
 } satisfies Backend;
 
 export default liveBackend;

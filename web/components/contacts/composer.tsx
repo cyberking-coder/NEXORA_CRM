@@ -55,7 +55,7 @@ export function Composer({ contactId, defaultType = "note", lockType, textareaId
     setSaving(true);
     try {
       if (text.trim()) await addActivity(contactId, type, text.trim());
-      if (files.length) await uploadDocuments(contactId, files.map((f) => ({ name: f.name, size: f.size })));
+      if (files.length) await uploadDocuments(contactId, files);
       toast.success(type === "note" ? "Note saved" : type === "call" ? "Call logged" : "Meeting logged");
       setText("");
       setFiles([]);

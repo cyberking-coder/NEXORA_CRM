@@ -103,11 +103,102 @@ export interface DashboardData {
   team: { member: TeamMember; won: number }[];
 }
 
-export interface ContactsData {
-  contacts: ContactRow[];
-  team: TeamMember[];
-  companies: Company[];
+// ── Server-side lists (D-023) ──────────────────────────────────────────────────────────
+// A list screen asks for one page at a time with its sort and filters; the backend filters,
+// sorts, pages and counts (capped at 10,000: `capped` means "10,000+").
+
+export interface PageQuery {
+  /** Zero-based, as the table counts pages. */
+  page: number;
+  pageSize: number;
+  sort: { id: string; desc: boolean } | null;
+}
+
+export interface Page<T> {
+  rows: T[];
+  total: number;
+  capped: boolean;
+}
+
+export type ActivityBucket = "today" | "7d" | "30d" | "older" | "none";
+
+export interface ContactQuery extends PageQuery {
+  /** Built-in view: all, mine (owned by me), new (created in 7 days), hot (tagged Hot). */
+  view: string;
+  q: string;
+  statuses: ContactStatus[];
+  owners: ID[];
+  sources: string[];
+  activity: ActivityBucket[];
   tags: string[];
+  cities: string[];
+  companies: ID[];
+  /** Created within this many days. */
+  createdDays: number | null;
+}
+
+/** Filter options and view counts for the Contacts screen. */
+export interface ContactFacets {
+  team: TeamMember[];
+  tags: string[];
+  cities: string[];
+  companies: { id: ID; name: string }[];
+  counts: Record<"all" | "mine" | "new" | "hot", number>;
+}
+
+export interface CompanyQuery extends PageQuery {
+  q: string;
+  /** Show just this company (link from elsewhere). */
+  highlight: ID | null;
+}
+
+/** Small exports download at once; large ones are built in the background and emailed. */
+export type ExportResult = { kind: "download"; rows: ContactRow[] } | { kind: "queued"; count: number };
+
+/** One option in an async record picker (D-024). */
+export interface RecordOption {
+  id: ID;
+  name: string;
+  detail: string | null;
+}
+
+export interface ImportField {
+  key: string;
+  label: string;
+  required: boolean;
+}
+
+export type ImportStatus = "uploaded" | "queued" | "running" | "completed" | "failed" | "undone";
+
+export interface ImportJob {
+  id: ID;
+  status: ImportStatus;
+  columns: string[];
+  /** First rows of the file, for mapping. */
+  sample: string[][];
+  /** Column → field key (or null: don't import). */
+  mapping: Record<string, string | null>;
+  fields: ImportField[];
+  totalRows: number;
+  processedRows: number;
+  created: number;
+  updated: number;
+  skipped: number;
+  failed: number;
+  hasReport: boolean;
+  canUndo: boolean;
+  error: string | null;
+}
+
+export type DuplicatePolicy = "skip" | "update" | "create";
+
+export interface ImportPreview {
+  valid: number;
+  invalid: number;
+  duplicatesInFile: number;
+  existing: number;
+  /** The first 20 rows as they will be imported. */
+  rows: { row: number; values: Record<string, unknown>; error: string | null }[];
 }
 
 export interface ContactDetail {
@@ -235,7 +326,9 @@ export interface Backend {
   // Dashboard
   getDashboard(range: DateRange): Promise<DashboardData>;
   // Contacts
-  listContacts(): Promise<ContactsData>;
+  queryContacts(query: ContactQuery): Promise<Page<ContactRow>>;
+  contactFacets(): Promise<ContactFacets>;
+  exportContacts(query: ContactQuery, ids: ID[] | null): Promise<ExportResult>;
   getContact(id: ID): Promise<ContactDetail>;
   updateContact(id: ID, patch: ContactPatch): Promise<ContactRow>;
   bulkUpdateContacts(ids: ID[], patch: ContactPatch | { addTag: string }): Promise<ContactFieldsSnapshot[]>;
@@ -244,10 +337,17 @@ export interface Backend {
   deleteContacts(ids: ID[]): Promise<RemovedContact[]>;
   restoreContacts(removed: RemovedContact[]): Promise<boolean>;
   addActivity(contactId: ID, type: ActivityType, body: string): Promise<ActivityItem>;
-  uploadDocuments(contactId: ID, files: { name: string; size: number }[]): Promise<DocumentFile[]>;
+  uploadDocuments(contactId: ID, files: File[]): Promise<DocumentFile[]>;
   regenerateSummary(contactId: ID): Promise<string>;
   // Companies
-  listCompanies(): Promise<CompanyRow[]>;
+  queryCompanies(query: CompanyQuery): Promise<Page<CompanyRow>>;
+  // Imports (contacts)
+  startImport(file: File): Promise<ImportJob>;
+  previewImport(id: ID, mapping: Record<string, string | null>, policy: DuplicatePolicy): Promise<ImportPreview>;
+  runImport(id: ID): Promise<ImportJob>;
+  getImport(id: ID): Promise<ImportJob>;
+  undoImport(id: ID): Promise<ImportJob>;
+  importReportUrl(id: ID): Promise<string>;
   // Deals
   listDeals(pipeline: Pipeline): Promise<PipelineData>;
   moveDeal(id: ID, stage: DealStage, index: number, extra?: MoveDealExtra): Promise<DealCard>;
@@ -268,7 +368,7 @@ export interface Backend {
   listNotifications(): Promise<AppNotification[]>;
   markNotificationsRead(ids?: ID[]): Promise<boolean>;
   search(term: string): Promise<SearchResults>;
-  // Form lookups (replaced by async RecordPicker lookups in Phase 3, D-024)
-  contactOptions(): { id: ID; name: string; companyName: string | null }[];
-  companyOptions(): { id: ID; name: string }[];
+  // Form lookups (D-024): recent records without a term, matches with one
+  // `id` fetches one record, so a form opened for a record can show its name.
+  lookupRecords(type: "contact" | "company", term: string, id?: ID): Promise<RecordOption[]>;
 }

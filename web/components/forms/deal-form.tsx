@@ -1,7 +1,8 @@
 "use client";
 
+import { RecordPicker } from "@/components/forms/record-picker";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { contactOptions, createDeal, currentUser, teamMembers } from "@/lib/api";
+import { createDeal, currentUser, teamMembers } from "@/lib/api";
 import { formatDate, formatINR } from "@/lib/format";
 import { focusFirstError, fromDateInput, parseAmount, toDateInput, useForm, type Errors } from "@/lib/form";
 import { DEAL_STAGE_LABEL, DEAL_STAGES, PIPELINES, PRIORITIES, type DealStage, type Pipeline, type Priority } from "@/lib/types";
@@ -60,7 +61,6 @@ export function NewDealModal({ open, onOpenChange, defaults }: { open: boolean; 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
   const ref = useRef<HTMLDivElement>(null);
-  const contacts = useMemo(() => (open ? contactOptions().map((c) => ({ value: c.id, label: c.name, description: c.companyName ?? undefined })) : []), [open]);
 
   const close = (o: boolean) => {
     onOpenChange(o);
@@ -92,7 +92,7 @@ export function NewDealModal({ open, onOpenChange, defaults }: { open: boolean; 
           <Input {...form.bind("name")} placeholder="e.g. Office fit-out · Pune" />
         </Field>
         <Field label="Contact" required error={form.errors.contactId}>
-          <Select value={form.values.contactId || null} onChange={(v) => form.set("contactId", v)} onBlur={() => form.blur("contactId")} placeholder="Search contacts" options={contacts} />
+          <RecordPicker type="contact" value={form.values.contactId || null} onChange={(v) => form.set("contactId", v)} onBlur={() => form.blur("contactId")} placeholder="Search contacts" />
         </Field>
         <FieldPair>
           <Field label="Value" required error={form.errors.value} helper={Number.isFinite(amount) && amount > 0 ? formatINR(amount) : undefined}>

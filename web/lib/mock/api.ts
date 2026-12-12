@@ -13,6 +13,7 @@
  */
 import * as db from "@/lib/mock/seed";
 import {
+  CONTACT_STATUSES,
   invoiceTotals,
   type Activity,
   type ActivityType,
@@ -38,9 +39,19 @@ import type {
   ContactDetail,
   ContactFieldsSnapshot,
   ContactPatch,
+  ContactFacets,
+  ContactQuery,
   ContactRow,
-  ContactsData,
+  CompanyQuery,
   DashboardData,
+  DuplicatePolicy,
+  ExportResult,
+  ImportField,
+  ImportJob,
+  ImportPreview,
+  Page,
+  PageQuery,
+  RecordOption,
   DateRange,
   DealCard,
   FinanceData,
@@ -58,6 +69,7 @@ import type {
   SearchResults,
   TaskItem,
 } from "@/lib/api-contract";
+import { parseCsv } from "@/lib/csv";
 import { sleep } from "@/lib/utils";
 
 // ── Errors and QA overrides ─────────────────────────────────────────────────────────────
@@ -285,16 +297,101 @@ export function getDashboard(range: DateRange): Promise<DashboardData> {
 
 // ── Contacts ────────────────────────────────────────────────────────────────────────────
 
-export function listContacts(): Promise<ContactsData> {
+const DAY_MS = 86_400_000;
+
+/** Sorts and pages rows the way the API does (stable: ties keep their order). */
+function pageOf<T>(rows: T[], q: PageQuery, sortKeys: Record<string, (row: T) => string | number>, fallback: (a: T, b: T) => number): Page<T> {
+  const key = q.sort ? sortKeys[q.sort.id] : undefined;
+  const sorted = rows.slice();
+  if (key && q.sort) {
+    const dir = q.sort.desc ? -1 : 1;
+    sorted.sort((a, b) => {
+      const x = key(a);
+      const y = key(b);
+      return (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y))) * dir;
+    });
+  } else sorted.sort(fallback);
+  return { rows: sorted.slice(q.page * q.pageSize, (q.page + 1) * q.pageSize), total: sorted.length, capped: false };
+}
+
+function matchesActivity(c: Contact, bucket: string, at: number) {
+  if (bucket === "none") return !c.lastActivityAt;
+  if (!c.lastActivityAt) return false;
+  const age = at - Date.parse(c.lastActivityAt);
+  if (bucket === "today") return age < DAY_MS;
+  if (bucket === "7d") return age < 7 * DAY_MS;
+  if (bucket === "30d") return age < 30 * DAY_MS;
+  return age >= 30 * DAY_MS;
+}
+
+function filterContacts(q: ContactQuery): ContactRow[] {
+  const at = now();
+  const s = q.q.trim().toLowerCase();
+  const digits = s.replace(/\D/g, "");
+  return db.contacts.map(toContactRow).filter((c) => {
+    if (q.view === "mine" && c.ownerId !== db.CURRENT_USER_ID) return false;
+    if (q.view === "new" && at - Date.parse(c.createdAt) > 7 * DAY_MS) return false;
+    if (q.view === "hot" && !c.tags.includes("Hot")) return false;
+    if (s) {
+      const hay = `${c.name} ${c.email} ${c.companyName ?? ""}`.toLowerCase();
+      if (!hay.includes(s) && !(digits.length >= 3 && c.phone.includes(digits))) return false;
+    }
+    if (q.statuses.length && !q.statuses.includes(c.status)) return false;
+    if (q.owners.length && !q.owners.includes(c.ownerId)) return false;
+    if (q.sources.length && !q.sources.includes(c.leadSource)) return false;
+    if (q.activity.length && !q.activity.some((a) => matchesActivity(c, a, at))) return false;
+    if (q.tags.length && !q.tags.some((t) => c.tags.includes(t))) return false;
+    if (q.cities.length && !(c.city && q.cities.includes(c.city))) return false;
+    if (q.companies.length && !(c.companyId && q.companies.includes(c.companyId))) return false;
+    if (q.createdDays && at - Date.parse(c.createdAt) > q.createdDays * DAY_MS) return false;
+    return true;
+  });
+}
+
+const CONTACT_SORTS: Record<string, (c: ContactRow) => string | number> = {
+  name: (c) => c.name,
+  company: (c) => c.companyName ?? "",
+  leadSource: (c) => c.leadSource,
+  owner: (c) => c.ownerName,
+  status: (c) => CONTACT_STATUSES.indexOf(c.status),
+  lastActivity: (c) => (c.lastActivityAt ? Date.parse(c.lastActivityAt) : 0),
+  created: (c) => Date.parse(c.createdAt),
+};
+
+export function queryContacts(q: ContactQuery): Promise<Page<ContactRow>> {
   return query(
-    () => ({
-      contacts: db.contacts.map(toContactRow),
-      team: db.team,
-      companies: db.companies,
-      tags: Array.from(new Set(db.contacts.flatMap((c) => c.tags))).sort(),
-    }),
-    () => ({ contacts: [], team: db.team, companies: db.companies, tags: [] }),
+    () => pageOf(filterContacts(q), q, CONTACT_SORTS, (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)),
+    () => ({ rows: [], total: 0, capped: false }),
   );
+}
+
+export function contactFacets(): Promise<ContactFacets> {
+  return query(
+    () => {
+      const at = now();
+      return {
+        team: db.team,
+        tags: Array.from(new Set(db.contacts.flatMap((c) => c.tags))).sort(),
+        cities: Array.from(new Set(db.contacts.map((c) => c.city).filter((c): c is string => !!c))).sort(),
+        companies: db.companies.map((c) => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name)),
+        counts: {
+          all: db.contacts.length,
+          mine: db.contacts.filter((c) => c.ownerId === db.CURRENT_USER_ID).length,
+          new: db.contacts.filter((c) => at - Date.parse(c.createdAt) <= 7 * DAY_MS).length,
+          hot: db.contacts.filter((c) => c.tags.includes("Hot")).length,
+        },
+      };
+    },
+    () => ({ team: db.team, tags: [], cities: [], companies: [], counts: { all: 0, mine: 0, new: 0, hot: 0 } }),
+  );
+}
+
+/** The sample data is small, so every export downloads at once. */
+export function exportContacts(q: ContactQuery, ids: ID[] | null): Promise<ExportResult> {
+  return mutate(() => {
+    const rows = ids ? db.contacts.filter((c) => ids.includes(c.id)).map(toContactRow) : filterContacts(q);
+    return { kind: "download" as const, rows };
+  });
 }
 
 export function getContact(id: ID): Promise<ContactDetail> {
@@ -432,7 +529,7 @@ export function addActivity(contactId: ID, type: ActivityType, body: string) {
   });
 }
 
-export function uploadDocuments(contactId: ID, files: { name: string; size: number }[]) {
+export function uploadDocuments(contactId: ID, files: File[]) {
   return mutate(() => {
     const docs = files.map((f) => ({ id: newId("doc"), contactId, name: f.name, size: f.size, uploadedById: db.CURRENT_USER_ID, at: new Date().toISOString() }));
     db.documents.unshift(...docs);
@@ -691,23 +788,264 @@ export function sendReminder(id: ID, channel: "whatsapp" | "email") {
 
 // ── Companies ───────────────────────────────────────────────────────────────────────────
 
-export function listCompanies(): Promise<CompanyRow[]> {
+function toCompanyRow(c: (typeof db.companies)[number]): CompanyRow {
+  const deals = db.deals.filter((d) => d.companyId === c.id && d.stage !== "won" && d.stage !== "lost");
+  return {
+    ...c,
+    contacts: db.contacts.filter((x) => x.companyId === c.id).length,
+    openDeals: deals.length,
+    pipelineValue: deals.reduce((s, d) => s + d.value, 0),
+    outstanding: db.invoices.filter((i) => i.companyId === c.id && i.status !== "Draft").reduce((s, i) => s + invoiceTotals(i).balance, 0),
+  };
+}
+
+const COMPANY_SORTS: Record<string, (c: CompanyRow) => string | number> = {
+  name: (c) => c.name,
+  industry: (c) => c.industry,
+  city: (c) => c.city,
+  contacts: (c) => c.contacts,
+  deals: (c) => c.openDeals,
+  pipeline: (c) => c.pipelineValue,
+  outstanding: (c) => c.outstanding,
+};
+
+export function queryCompanies(q: CompanyQuery): Promise<Page<CompanyRow>> {
   return query(
-    () =>
-      db.companies
-        .map((c) => {
-          const deals = db.deals.filter((d) => d.companyId === c.id && d.stage !== "won" && d.stage !== "lost");
-          return {
-            ...c,
-            contacts: db.contacts.filter((x) => x.companyId === c.id).length,
-            openDeals: deals.length,
-            pipelineValue: deals.reduce((s, d) => s + d.value, 0),
-            outstanding: db.invoices.filter((i) => i.companyId === c.id && i.status !== "Draft").reduce((s, i) => s + invoiceTotals(i).balance, 0),
-          };
-        })
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    () => [],
+    () => {
+      const s = q.q.trim().toLowerCase();
+      const rows = db.companies
+        .filter((c) => (q.highlight ? c.id === q.highlight : true) && (!s || `${c.name} ${c.city} ${c.industry} ${c.gstin}`.toLowerCase().includes(s)))
+        .map(toCompanyRow);
+      return pageOf(rows, q, COMPANY_SORTS, (a, b) => a.name.localeCompare(b.name));
+    },
+    () => ({ rows: [], total: 0, capped: false }),
   );
+}
+
+// ── Imports (contacts) ──────────────────────────────────────────────────────────────────
+// The sample backend reads the CSV in the browser and creates the contacts at once; the
+// live API stores the file, checks it and runs the import as a queued job.
+
+const IMPORT_FIELDS: ImportField[] = [
+  { key: "first_name", label: "First name", required: true },
+  { key: "last_name", label: "Last name", required: false },
+  { key: "name", label: "Full name", required: false },
+  { key: "email", label: "Email", required: false },
+  { key: "phone", label: "Phone", required: false },
+  { key: "company", label: "Company", required: false },
+  { key: "job_title", label: "Job title", required: false },
+  { key: "city", label: "City", required: false },
+  { key: "source", label: "Source", required: false },
+  { key: "status", label: "Status", required: false },
+  { key: "tags", label: "Tags", required: false },
+];
+const IMPORT_SYNONYMS: Record<string, string[]> = {
+  first_name: ["first", "firstname", "given name"],
+  last_name: ["last", "lastname", "surname", "family name"],
+  name: ["full name", "contact name", "customer name"],
+  email: ["email address", "e mail", "mail"],
+  phone: ["mobile", "phone number", "mobile number", "contact number", "whatsapp"],
+  company: ["company name", "organisation", "organization", "account"],
+  job_title: ["title", "designation", "role"],
+  source: ["lead source"],
+};
+const MAX_IMPORT_ROWS = 50_000;
+
+interface SampleImport {
+  job: ImportJob;
+  rows: string[][];
+  policy: DuplicatePolicy;
+  createdIds: ID[];
+  failures: { row: number; error: string }[];
+}
+const imports = new Map<ID, SampleImport>();
+
+const normaliseHeader = (v: string) => v.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+
+function suggestMapping(columns: string[]) {
+  const taken = new Set<string>();
+  const mapping: Record<string, string | null> = {};
+  for (const col of columns) {
+    const norm = normaliseHeader(col);
+    const field = IMPORT_FIELDS.find((f) => !taken.has(f.key) && [f.key.replace("_", " "), f.label, ...(IMPORT_SYNONYMS[f.key] ?? [])].map(normaliseHeader).includes(norm));
+    if (field) taken.add(field.key);
+    mapping[col] = field?.key ?? null;
+  }
+  return mapping;
+}
+
+/** One file row → contact values, or the reason it can't be imported. */
+function readImportRow(imp: SampleImport, cells: string[]): { values: Record<string, string>; error: string | null } {
+  const values: Record<string, string> = {};
+  imp.job.columns.forEach((col, i) => {
+    const key = imp.job.mapping[col];
+    if (key && (cells[i] ?? "").trim()) values[key] = cells[i].trim();
+  });
+  if (!values.first_name && values.name) {
+    const [first, ...rest] = values.name.split(/\s+/);
+    values.first_name = first;
+    if (!values.last_name && rest.length) values.last_name = rest.join(" ");
+  }
+  delete values.name;
+  if (!values.first_name) return { values, error: "First name is missing" };
+  if (values.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) return { values, error: "Email is not valid" };
+  if (!values.email && !values.phone) return { values, error: "Needs an email or a phone number" };
+  return { values, error: null };
+}
+
+const existingContact = (v: Record<string, string>) =>
+  db.contacts.find((c) => (v.email && c.email.toLowerCase() === v.email.toLowerCase()) || (v.phone && c.phone && c.phone === v.phone.replace(/\D/g, "").slice(-10)));
+
+function getSampleImport(id: ID) {
+  const imp = imports.get(id);
+  if (!imp) throw new ApiError("Import not found", "not_found");
+  return imp;
+}
+
+export function startImport(file: File) {
+  return file.text().then((text) =>
+    mutate(() => {
+      if (!/\.csv$/i.test(file.name)) throw new ApiError("Choose a .csv file.", "validation", { fields: { file: ["Choose a .csv file."] } });
+      const [header, ...rows] = parseCsv(text);
+      if (!header?.length) throw new ApiError("The file has no header row.", "validation", { fields: { file: ["The file has no header row."] } });
+      if (rows.length > MAX_IMPORT_ROWS) throw new ApiError("A file can hold up to 50,000 rows.", "validation", { fields: { file: ["A file can hold up to 50,000 rows."] } });
+      const columns = header.map((h, i) => h.trim() || `Column ${i + 1}`);
+      const job: ImportJob = {
+        id: newId("imp"),
+        status: "uploaded",
+        columns,
+        sample: rows.slice(0, 5),
+        mapping: suggestMapping(columns),
+        fields: IMPORT_FIELDS,
+        totalRows: rows.length,
+        processedRows: 0,
+        created: 0,
+        updated: 0,
+        skipped: 0,
+        failed: 0,
+        hasReport: false,
+        canUndo: false,
+        error: null,
+      };
+      imports.set(job.id, { job, rows, policy: "skip", createdIds: [], failures: [] });
+      return job;
+    }),
+  );
+}
+
+export function previewImport(id: ID, mapping: Record<string, string | null>, policy: DuplicatePolicy): Promise<ImportPreview> {
+  return mutate(() => {
+    const imp = getSampleImport(id);
+    const mapped = new Set(Object.values(mapping));
+    if (!mapped.has("first_name") && !mapped.has("name")) throw new ApiError("Map a column to First name.", "validation", { fields: { mapping: ["Map a column to First name."] } });
+    imp.job.mapping = mapping;
+    imp.policy = policy;
+    const seen = new Set<string>();
+    let valid = 0;
+    let invalid = 0;
+    let duplicatesInFile = 0;
+    let existing = 0;
+    const rows: ImportPreview["rows"] = [];
+    imp.rows.forEach((cells, i) => {
+      const { values, error } = readImportRow(imp, cells);
+      if (error) invalid++;
+      else {
+        valid++;
+        const key = (values.email ?? values.phone ?? "").toLowerCase();
+        if (seen.has(key)) duplicatesInFile++;
+        seen.add(key);
+        if (existingContact(values)) existing++;
+      }
+      if (i < 20) rows.push({ row: i + 2, values, error });
+    });
+    return { valid, invalid, duplicatesInFile, existing, rows };
+  });
+}
+
+export function runImport(id: ID) {
+  return mutate(() => {
+    const imp = getSampleImport(id);
+    const job = imp.job;
+    const seen = new Set<string>();
+    imp.rows.forEach((cells, i) => {
+      const { values, error } = readImportRow(imp, cells);
+      if (error) {
+        job.failed++;
+        imp.failures.push({ row: i + 2, error });
+        return;
+      }
+      const key = (values.email ?? values.phone ?? "").toLowerCase();
+      const match = existingContact(values);
+      if (seen.has(key) || (match && imp.policy === "skip")) {
+        job.skipped++;
+        seen.add(key);
+        return;
+      }
+      seen.add(key);
+      const name = `${values.first_name} ${values.last_name ?? ""}`.trim();
+      const company = values.company ? db.companies.find((c) => c.name.toLowerCase() === values.company.toLowerCase()) : undefined;
+      if (match && imp.policy === "update") {
+        match.name = name;
+        if (values.city) match.city = values.city;
+        if (values.job_title) match.jobTitle = values.job_title;
+        if (company) match.companyId = company.id;
+        job.updated++;
+        return;
+      }
+      const c: Contact = {
+        id: newId("c"),
+        name,
+        email: values.email ?? "",
+        phone: (values.phone ?? "").replace(/\D/g, "").slice(-10),
+        companyId: company?.id ?? null,
+        jobTitle: values.job_title ?? null,
+        city: values.city ?? null,
+        leadSource: "Import",
+        ownerId: db.CURRENT_USER_ID,
+        followerIds: [],
+        status: ((CONTACT_STATUSES as readonly string[]).includes(values.status ?? "") ? values.status : "New") as Contact["status"],
+        tags: values.tags ? values.tags.split(/[;,]/).map((t) => t.trim()).filter(Boolean) : [],
+        createdAt: new Date().toISOString(),
+        lastActivityAt: null,
+        aiSummary: null,
+      };
+      db.contacts.unshift(c);
+      imp.createdIds.push(c.id);
+      job.created++;
+    });
+    job.processedRows = imp.rows.length;
+    job.status = "completed";
+    job.hasReport = imp.failures.length > 0;
+    job.canUndo = imp.createdIds.length > 0;
+    return job;
+  });
+}
+
+export function getImport(id: ID): Promise<ImportJob> {
+  return query(
+    () => getSampleImport(id).job,
+    () => getSampleImport(id).job,
+  );
+}
+
+/** Undo removes only the contacts the import created (updates stay). */
+export function undoImport(id: ID) {
+  return mutate(() => {
+    const imp = getSampleImport(id);
+    const created = new Set(imp.createdIds);
+    for (let i = db.contacts.length - 1; i >= 0; i--) if (created.has(db.contacts[i].id)) db.contacts.splice(i, 1);
+    imp.createdIds = [];
+    imp.job.status = "undone";
+    imp.job.canUndo = false;
+    return imp.job;
+  });
+}
+
+export async function importReportUrl(id: ID): Promise<string> {
+  const imp = getSampleImport(id);
+  const lines = [["Row", "Error"], ...imp.failures.map((f) => [String(f.row), f.error])];
+  const csv = lines.map((r) => r.map((v) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)).join(",")).join("\n");
+  return URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
 }
 
 // ── Tasks ───────────────────────────────────────────────────────────────────────────────
@@ -771,20 +1109,29 @@ export async function search(term: string): Promise<SearchResults> {
   });
 }
 
-/** Lightweight lookups for forms (no latency, no QA overrides). */
-export function contactOptions() {
-  return db.contacts.map((c) => ({ id: c.id, name: c.name, companyName: byId(db.companies, c.companyId)?.name ?? null }));
+/** Form pickers (D-024): recent records without a term, up to 20 matches with one. */
+export async function lookupRecords(type: "contact" | "company", term: string, id?: ID): Promise<RecordOption[]> {
+  await sleep(120);
+  const q = term.trim().toLowerCase();
+  if (type === "company") {
+    return db.companies
+      .filter((c) => (!id || c.id === id) && (!q || c.name.toLowerCase().includes(q)))
+      .slice(0, 20)
+      .map((c) => ({ id: c.id, name: c.name, detail: c.city || null }));
+  }
+  return db.contacts
+    .filter((c) => (!id || c.id === id) && (!q || c.name.toLowerCase().includes(q) || c.email.toLowerCase().includes(q)))
+    .slice(0, 20)
+    .map((c) => ({ id: c.id, name: c.name, detail: byId(db.companies, c.companyId)?.name ?? null }));
 }
-export function companyOptions() {
-  return db.companies.map((c) => ({ id: c.id, name: c.name }));
-}
-
 
 const sampleBackend = {
   currentUser,
   teamMembers,
   getDashboard,
-  listContacts,
+  queryContacts,
+  contactFacets,
+  exportContacts,
   getContact,
   updateContact,
   bulkUpdateContacts,
@@ -795,7 +1142,13 @@ const sampleBackend = {
   addActivity,
   uploadDocuments,
   regenerateSummary,
-  listCompanies,
+  queryCompanies,
+  startImport,
+  previewImport,
+  runImport,
+  getImport,
+  undoImport,
+  importReportUrl,
   listDeals,
   moveDeal,
   createDeal,
@@ -812,8 +1165,7 @@ const sampleBackend = {
   listNotifications,
   markNotificationsRead,
   search,
-  contactOptions,
-  companyOptions,
+  lookupRecords,
 } satisfies Backend;
 
 export default sampleBackend;

@@ -55,24 +55,29 @@ final class SearchController
     public function lookup(Request $request, string $type): JsonResponse
     {
         $request->merge(['type' => $type]);
-        $data = $request->validate(['type' => [Rule::in(self::LOOKUP_TYPES)], 'q' => ['nullable', 'string', 'max:100']]);
+        $data = $request->validate(['type' => [Rule::in(self::LOOKUP_TYPES)], 'q' => ['nullable', 'string', 'max:100'], 'id' => ['nullable', 'string', 'max:26']]);
         $term = trim((string) ($data['q'] ?? ''));
         $limit = $term === '' ? 5 : 20;
+        // `id` names one record, so a form can show the one it was opened with.
+        $id = isset($data['id']) ? (string) $data['id'] : null;
 
         if ($type === 'member') {
             $all = collect($this->members->active());
             if ($term !== '') {
                 $all = $all->filter(fn (array $m) => stripos($m['name'], $term) !== false || stripos($m['email'], $term) !== false);
             }
+            if ($id !== null) {
+                $all = $all->filter(fn (array $m) => (string) $m['id'] === $id);
+            }
 
             return new JsonResponse(['data' => $all->take($limit)->map(fn (array $m) => ['id' => $m['id'], 'name' => $m['name'], 'detail' => $m['role']])->values()]);
         }
 
-        return new JsonResponse(['data' => $this->matches($type, $term, $limit)]);
+        return new JsonResponse(['data' => $this->matches($type, $term, $limit, $id)]);
     }
 
     /** @return list<array{id: string, name: string, detail: string|null, status: string|null}> */
-    private function matches(string $type, string $term, int $limit): array
+    private function matches(string $type, string $term, int $limit, ?string $id = null): array
     {
         if (! $this->viewer->can(self::PERMISSIONS[$type])) {
             return [];
@@ -81,16 +86,16 @@ final class SearchController
         switch ($type) {
             case 'lead':
                 $query = $this->records->visible(Lead::class)->where('status', '!=', 'Converted')->whereNull('merged_into_id');
-                $rows = $this->filter($query, $term, ['name', 'company_name'], ['email'], true)->orderByDesc('updated_at')->limit($limit)->get();
+                $rows = $this->filter($query, $term, ['name', 'company_name'], ['email'], true)->when($id !== null, fn (Builder $q) => $q->where('leads.ulid', $id))->orderByDesc('updated_at')->limit($limit)->get();
 
                 return array_values($rows->map(fn (Lead $l) => ['id' => $l->ulid, 'name' => $l->name, 'detail' => $l->company_name ?? $l->email ?? $l->phone, 'status' => $l->status])->all());
             case 'contact':
                 $query = $this->records->visible(Contact::class)->with('company');
-                $rows = $this->filter($query, $term, ['name'], ['email'], true)->orderByDesc('updated_at')->limit($limit)->get();
+                $rows = $this->filter($query, $term, ['name'], ['email'], true)->when($id !== null, fn (Builder $q) => $q->where('contacts.ulid', $id))->orderByDesc('updated_at')->limit($limit)->get();
 
                 return array_values($rows->map(fn (Contact $c) => ['id' => $c->ulid, 'name' => $c->name, 'detail' => $c->company->name ?? $c->email ?? $c->phone, 'status' => $c->status])->all());
             case 'company':
-                $rows = $this->filter($this->records->visible(Company::class), $term, ['name'], ['email', 'gstin'], true)->orderByDesc('updated_at')->limit($limit)->get();
+                $rows = $this->filter($this->records->visible(Company::class), $term, ['name'], ['email', 'gstin'], true)->when($id !== null, fn (Builder $q) => $q->where('companies.ulid', $id))->orderByDesc('updated_at')->limit($limit)->get();
 
                 return array_values($rows->map(fn (Company $c) => ['id' => $c->ulid, 'name' => $c->name, 'detail' => $c->city, 'status' => null])->all());
             default:

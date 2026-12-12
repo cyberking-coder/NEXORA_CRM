@@ -1,8 +1,9 @@
 "use client";
 
+import { RecordPicker } from "@/components/forms/record-picker";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { ApiError, companyOptions, createContact, currentUser, teamMembers, type NewContactInput } from "@/lib/api";
+import { ApiError, createContact, currentUser, teamMembers, type NewContactInput } from "@/lib/api";
 import { formatPhone } from "@/lib/format";
 import { focusFirstError, isEmail, isIndianMobile, useForm, type Errors } from "@/lib/form";
 import { CONTACT_STATUSES, LEAD_SOURCES, type ContactStatus, type LeadSource } from "@/lib/types";
@@ -90,7 +91,7 @@ export function NewContactModal({ open, onOpenChange }: { open: boolean; onOpenC
         </FormSection>
         <FormSection title="Work">
           <Field label="Company">
-            <Select value={form.values.companyId || null} onChange={(v) => form.set("companyId", v)} placeholder="Select a company" options={companyOptions().map((c) => ({ value: c.id, label: c.name }))} />
+            <RecordPicker type="company" value={form.values.companyId || null} onChange={(v) => form.set("companyId", v)} placeholder="Select a company" />
           </Field>
           <FieldPair>
             <Field label="Job title">

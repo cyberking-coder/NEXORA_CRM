@@ -14,6 +14,7 @@ use App\Modules\Crm\Models\Company;
 use App\Modules\Crm\Models\Contact;
 use App\Modules\Crm\Models\Deal;
 use App\Modules\Crm\Models\Document;
+use App\Modules\Crm\Models\Tag;
 use App\Modules\Crm\Models\Ticket;
 use App\Modules\Crm\Support\CustomFields;
 use App\Modules\Crm\Support\Listing;
@@ -63,6 +64,34 @@ final class ContactController
         return new JsonResponse(['data' => $items->map(fn (Contact $c) => $this->present->contact($c))->values(), 'meta' => $meta]);
     }
 
+    /**
+     * What the Contacts filters offer and the view tab counts, over the contacts the viewer
+     * can see: tags in use, the 200 commonest cities, 200 most recently changed companies.
+     */
+    public function facets(): JsonResponse
+    {
+        $visible = fn () => $this->records->visible(Contact::class);
+        $since = now()->subDays(7);
+        $cities = $visible()->whereNotNull('city')->groupBy('city')->select('city')->selectRaw('count(*) as n')
+            ->orderByDesc('n')->limit(200)->pluck('city')->sort(SORT_NATURAL | SORT_FLAG_CASE)->values();
+        $tags = Tag::query()->whereExists(fn ($q) => $q->selectRaw('1')->from('taggables')->whereColumn('taggables.tag_id', 'tags.id')->where('taggable_type', 'contact'))
+            ->orderBy('name')->pluck('name');
+        $companies = $this->records->visible(Company::class)->orderByDesc('updated_at')->limit(200)->get(['ulid', 'name'])
+            ->map(fn (Company $c) => ['id' => $c->ulid, 'name' => $c->name])->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values();
+
+        return new JsonResponse(['data' => [
+            'tags' => $tags,
+            'cities' => $cities,
+            'companies' => $companies,
+            'counts' => [
+                'all' => $visible()->count(),
+                'mine' => $visible()->where('owner_id', $this->viewer->id())->count(),
+                'new' => $visible()->where('created_at', '>=', $since)->count(),
+                'hot' => $visible()->whereHas('tags', fn ($q) => $q->where('name', 'Hot'))->count(),
+            ],
+        ]]);
+    }
+
     /** @return Builder<Contact> */
     public function filtered(Request $request): Builder
     {
@@ -93,6 +122,18 @@ final class ContactController
         }
         if ($to = $request->date('filter.created_to')) {
             $query->where('created_at', '<=', $to->endOfDay());
+        }
+        // Last activity buckets (the Contacts screen's filter), any of: today, 7d, 30d, older, none.
+        if ($buckets = array_intersect(Listing::filterValues($request, 'activity'), ['today', '7d', '30d', 'older', 'none'])) {
+            $query->where(function (Builder $q) use ($buckets): void {
+                foreach ($buckets as $bucket) {
+                    match ($bucket) {
+                        'none' => $q->orWhereNull('last_activity_at'),
+                        'older' => $q->orWhere('last_activity_at', '<', now()->subDays(30)),
+                        default => $q->orWhere('last_activity_at', '>=', now()->subDays(['today' => 1, '7d' => 7, '30d' => 30][$bucket])),
+                    };
+                }
+            });
         }
         if ($request->filled('filter.inactive_days')) {
             $days = max(1, (int) $request->input('filter.inactive_days'));

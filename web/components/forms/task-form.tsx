@@ -1,7 +1,8 @@
 "use client";
 
+import { RecordPicker } from "@/components/forms/record-picker";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { contactOptions, createTask, currentUser, teamMembers } from "@/lib/api";
+import { createTask, currentUser, teamMembers } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { focusFirstError, fromDateInput, toDateInput, useForm, type Errors } from "@/lib/form";
 import { Field, Input } from "@/components/ui/field";
@@ -32,7 +33,6 @@ export function NewTaskModal({ open, onOpenChange, defaults }: { open: boolean; 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
   const ref = useRef<HTMLDivElement>(null);
-  const contacts = useMemo(() => (open ? contactOptions().map((c) => ({ value: c.id, label: c.name, description: c.companyName ?? undefined })) : []), [open]);
   const close = (o: boolean) => {
     onOpenChange(o);
     if (!o) form.reset(initial);
@@ -69,7 +69,7 @@ export function NewTaskModal({ open, onOpenChange, defaults }: { open: boolean; 
           </Field>
         </FieldPair>
         <Field label="Related contact" helper="Optional">
-          <Select value={form.values.contactId || null} onChange={(v) => form.set("contactId", v)} placeholder="Search contacts" options={contacts} />
+          <RecordPicker type="contact" value={form.values.contactId || null} onChange={(v) => form.set("contactId", v)} placeholder="Search contacts" />
         </Field>
       </div>
     </FormModal>

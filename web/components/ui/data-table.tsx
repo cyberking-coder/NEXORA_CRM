@@ -43,6 +43,23 @@ declare module "@tanstack/react-table" {
 
 export type Density = "comfortable" | "compact";
 
+/**
+ * Server mode (D-023): the caller fetches one page at a time. The table shows `data` as the
+ * current page, reports page, page-size and sort changes, and leaves filtering, sorting and
+ * counting to the server. Selection covers the rows on the current page.
+ */
+export interface DataTableServer {
+  total: number;
+  pageIndex: number;
+  pageSize: number;
+  sorting: SortingState;
+  onPageChange: (pageIndex: number) => void;
+  onPageSizeChange: (pageSize: number) => void;
+  onSortingChange: (sorting: SortingState) => void;
+  /** A new page is loading: the current rows stay visible but are marked busy. */
+  loading?: boolean;
+}
+
 export interface DataTableProps<T> {
   data: T[];
   columns: ColumnDef<T, unknown>[];
@@ -72,6 +89,8 @@ export interface DataTableProps<T> {
   paginate?: boolean;
   className?: string;
   maxHeightClass?: string;
+  /** Fetch pages from the server instead of paging and sorting `data` here. */
+  server?: DataTableServer;
 }
 
 export function DataTable<T>({
@@ -99,15 +118,26 @@ export function DataTable<T>({
   paginate = true,
   className,
   maxHeightClass = "max-h-[calc(100dvh-280px)]",
+  server,
 }: DataTableProps<T>) {
-  const [sorting, setSorting] = useState<SortingState>(initialSorting);
+  const [localSorting, setLocalSorting] = useState<SortingState>(initialSorting);
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
-  const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: initialPageSize });
+  const [localPagination, setLocalPagination] = useState({ pageIndex: 0, pageSize: initialPageSize });
+  const sorting = server ? server.sorting : localSorting;
+  const pagination = server ? { pageIndex: server.pageIndex, pageSize: server.pageSize } : localPagination;
+  const setPageIndex = (i: number) => (server ? server.onPageChange(i) : setLocalPagination((p) => ({ ...p, pageIndex: i })));
+  const setPageSize = (size: number) => (server ? server.onPageSizeChange(size) : setLocalPagination({ pageIndex: 0, pageSize: size }));
 
   useEffect(() => {
-    setPagination((p) => ({ ...p, pageIndex: 0 }));
+    setLocalPagination((p) => ({ ...p, pageIndex: 0 }));
     setRowSelection({});
   }, [resetKey]);
+
+  // In server mode the selection belongs to the page on screen.
+  const serverPage = server ? `${server.pageIndex}:${server.pageSize}:${JSON.stringify(server.sorting)}` : "";
+  useEffect(() => {
+    if (serverPage) setRowSelection({});
+  }, [serverPage]);
 
   const allColumns = useMemo<ColumnDef<T, unknown>[]>(() => {
     const cols: ColumnDef<T, unknown>[] = [];
@@ -164,12 +194,23 @@ export function DataTable<T>({
     columns: allColumns,
     getRowId: (row) => getRowId(row),
     state: { sorting, rowSelection, pagination, columnVisibility: columnVisibility ?? {}, ...(order ? { columnOrder: order } : {}) },
-    onSortingChange: setSorting,
+    onSortingChange: (updater) => {
+      const next = typeof updater === "function" ? updater(sorting) : updater;
+      if (server) server.onSortingChange(next);
+      else setLocalSorting(next);
+    },
     onRowSelectionChange: setRowSelection,
-    onPaginationChange: setPagination,
+    onPaginationChange: (updater) => {
+      const next = typeof updater === "function" ? updater(pagination) : updater;
+      if (next.pageSize !== pagination.pageSize) setPageSize(next.pageSize);
+      else setPageIndex(next.pageIndex);
+    },
     getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    getPaginationRowModel: paginate ? getPaginationRowModel() : undefined,
+    getSortedRowModel: server ? undefined : getSortedRowModel(),
+    getPaginationRowModel: paginate && !server ? getPaginationRowModel() : undefined,
+    manualSorting: !!server,
+    manualPagination: !!server,
+    pageCount: server ? Math.max(1, Math.ceil(server.total / server.pageSize)) : undefined,
     enableRowSelection: !!selectable,
     autoResetPageIndex: false,
   });
@@ -177,7 +218,7 @@ export function DataTable<T>({
   const selected = table.getSelectedRowModel().rows.map((r) => r.original);
   const clear = () => setRowSelection({});
   const rows = table.getRowModel().rows;
-  const total = table.getPrePaginationRowModel().rows.length;
+  const total = server ? server.total : table.getPrePaginationRowModel().rows.length;
   const rowHeight = density === "compact" ? "h-10" : "h-12";
   const visibleCols = table.getVisibleLeafColumns();
   // First data column (after the checkbox) is sticky on horizontal scroll.
@@ -205,8 +246,8 @@ export function DataTable<T>({
         pageSize={pagination.pageSize}
         total={total}
         pageSizeOptions={pageSizeOptions}
-        onPageChange={(i) => setPagination((p) => ({ ...p, pageIndex: i }))}
-        onPageSizeChange={(s) => setPagination({ pageIndex: 0, pageSize: s })}
+        onPageChange={setPageIndex}
+        onPageSizeChange={setPageSize}
       />
     ) : null;
 
@@ -217,7 +258,7 @@ export function DataTable<T>({
         {total === 0 ? (
           empty
         ) : (
-          <ul className="divide-y divide-divider" aria-label={caption}>
+          <ul className={cn("divide-y divide-divider", server?.loading && "opacity-60")} aria-label={caption} aria-busy={server?.loading || undefined}>
             {rows.map((row) => (
               <li key={row.id}>{mobileCard(row.original)}</li>
             ))}
@@ -234,7 +275,7 @@ export function DataTable<T>({
       {total === 0 ? (
         empty
       ) : (
-        <div className={cn("relative overflow-auto scrollbar-thin", maxHeightClass)}>
+        <div className={cn("relative overflow-auto scrollbar-thin", maxHeightClass, server?.loading && "opacity-60 transition-opacity duration-fast")} aria-busy={server?.loading || undefined}>
           <table className="w-full border-separate border-spacing-0 text-body-sm">
             <caption className="sr-only">{caption}</caption>
             <colgroup>
