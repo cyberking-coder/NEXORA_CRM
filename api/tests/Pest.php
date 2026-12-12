@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
@@ -14,6 +15,17 @@ use Tests\TestCase;
 */
 pest()->extend(TestCase::class)->use(RefreshDatabase::class)->in('Feature');
 pest()->extend(TestCase::class)->in('Unit');
+
+/*
+| Committed: tests whose data must be committed to be seen, such as InnoDB FULLTEXT search,
+| which ignores rows inserted in an open transaction. Tables are truncated (and reference
+| data reseeded) before and after each test, so the transactional suites start clean.
+*/
+pest()->extend(TestCase::class)->use(DatabaseTruncation::class)
+    ->afterEach(function () {
+        $this->truncateDatabaseTables();
+    })
+    ->in('Committed');
 
 /** Asserts a response is RFC 9457 problem+json with the given status and stable code. */
 function assertProblem(TestResponse $response, int $status, string $code): void

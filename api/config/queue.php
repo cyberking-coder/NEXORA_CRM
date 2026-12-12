@@ -75,6 +75,17 @@ return [
             'after_commit' => false,
         ],
 
+        // Long jobs (imports, exports, bulk changes, reports): retry_after must exceed their
+        // 850 s timeout, or a second worker would start the same job while it still runs.
+        'redis-long' => [
+            'driver' => 'redis',
+            'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
+            'queue' => 'imports',
+            'retry_after' => 960,
+            'block_for' => null,
+            'after_commit' => false,
+        ],
+
         'deferred' => [
             'driver' => 'deferred',
         ],

@@ -64,6 +64,7 @@ describe("request", () => {
     const changed = vi.fn();
     const unsubscribe = subscribe(changed);
     const res = await request<{ data: { id: string } }>("POST", "/contacts", { body: { name: "A" }, idempotencyKey: "k-1" });
+    await new Promise((r) => setTimeout(r, 200)); // refreshes are batched (150 ms)
     unsubscribe();
     expect(res.data.id).toBe("01J");
     const [url, init] = fetchMock.mock.calls[0];
@@ -79,9 +80,42 @@ describe("request", () => {
     const changed = vi.fn();
     const unsubscribe = subscribe(changed);
     await request("GET", "/contacts");
+    await new Promise((r) => setTimeout(r, 200));
     unsubscribe();
     expect(fetchMock.mock.calls[0][1]?.headers).not.toHaveProperty("X-XSRF-TOKEN");
     expect(changed).not.toHaveBeenCalled();
+  });
+
+  it("shares identical reads already in flight", async () => {
+    fetchMock.mockImplementation(async () => jsonResponse(200, { data: [] }));
+    const [a, b] = await Promise.all([request("GET", "/tasks", { query: { per_page: 100 } }), request("GET", "/tasks", { query: { per_page: 100 } })]);
+    expect(a).toEqual(b);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await request("GET", "/tasks", { query: { per_page: 100 } });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("refreshes open views once after several writes in a row", async () => {
+    fetchMock.mockImplementation(async () => jsonResponse(200, { data: {} }));
+    const changed = vi.fn();
+    const unsubscribe = subscribe(changed);
+    await request("POST", "/bulk", { body: {} });
+    await request("POST", "/bulk/x/undo", { body: {} });
+    await new Promise((r) => setTimeout(r, 200));
+    unsubscribe();
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it("repeats a read once after 429, waiting as the API asks; never repeats a write", async () => {
+    const limited = () => new Response(JSON.stringify({ title: "Too many requests", code: "rate_limited" }), { status: 429, headers: { "content-type": "application/problem+json", "retry-after": "0.01" } });
+    fetchMock.mockResolvedValueOnce(limited()).mockResolvedValueOnce(jsonResponse(200, { data: [1] }));
+    await expect(request("GET", "/contacts")).resolves.toEqual({ data: [1] });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    fetchMock.mockClear();
+    fetchMock.mockResolvedValue(limited());
+    await expect(request("POST", "/contacts", { body: {} })).rejects.toMatchObject({ code: "rate_limited" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("fetches the CSRF cookie before the first write when it is missing", async () => {

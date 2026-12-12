@@ -18,6 +18,8 @@ export interface RequestOptions {
   body?: unknown;
   idempotencyKey?: string;
   signal?: AbortSignal;
+  /** Internal: this read was already repeated once after a 429. */
+  retried?: boolean;
 }
 
 interface Problem {
@@ -98,7 +100,22 @@ export function onUnauthenticated(listener: Listener) {
   return () => unauthenticatedListeners.delete(listener);
 }
 
-export async function request<T>(method: Method, path: string, opts: RequestOptions = {}): Promise<T> {
+// Identical reads already on their way are shared: after a change several views (the page,
+// the sidebar badge) refetch the same thing at once, and each person may make 120 requests a
+// minute (spec §6).
+const inFlight = new Map<string, Promise<unknown>>();
+
+export function request<T>(method: Method, path: string, opts: RequestOptions = {}): Promise<T> {
+  if (method !== "GET" || opts.signal) return send<T>(method, path, opts);
+  const key = buildUrl(path, opts.query);
+  const shared = inFlight.get(key);
+  if (shared) return shared as Promise<T>;
+  const p = send<T>(method, path, opts).finally(() => inFlight.delete(key));
+  inFlight.set(key, p);
+  return p;
+}
+
+async function send<T>(method: Method, path: string, opts: RequestOptions = {}): Promise<T> {
   const write = method !== "GET";
   if (write) await ensureCsrfCookie();
   const headers: Record<string, string> = { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" };
@@ -119,6 +136,13 @@ export async function request<T>(method: Method, path: string, opts: RequestOpti
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") throw err;
     throw new ApiError("Can't reach the server. Check your connection and try again.", "network");
+  }
+  // Over the per-person limit: a read waits as long as the API asks (at most 10 s) and tries
+  // once more. Writes are not repeated here; the screen offers Retry.
+  if (res.status === 429 && !write && !opts.retried) {
+    const wait = Math.min(10, Number(res.headers.get("retry-after")) || 2) * 1000;
+    await new Promise((r) => setTimeout(r, wait));
+    return send<T>(method, path, { ...opts, retried: true });
   }
   if (!res.ok) {
     const error = await toApiError(res);

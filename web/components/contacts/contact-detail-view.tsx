@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPicker } from "@/components/forms/record-picker";
 import {
   Building2,
   ChevronDown,
@@ -24,7 +25,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  companyOptions,
   deleteContacts,
   getContact,
   regenerateSummary,
@@ -584,10 +584,7 @@ function Documents({ contactId, docs }: { contactId: string; docs: ContactDetail
     if (!list.length) return;
     setUploading(true);
     try {
-      await uploadDocuments(
-        contactId,
-        list.map((f) => ({ name: f.name, size: f.size })),
-      );
+      await uploadDocuments(contactId, list);
       toast.success(list.length === 1 ? `Uploaded ${list[0].name}` : `Uploaded ${list.length} files`);
     } catch (e) {
       console.error(e);
@@ -770,7 +767,7 @@ function EditContactModal({ open, onOpenChange, data }: { open: boolean; onOpenC
           <Input value={jobTitle} autoComplete="organization-title" onChange={(e) => setJobTitle(e.target.value)} />
         </Field>
         <Field label="Company">
-          <Select value={companyId || null} onChange={setCompanyId} placeholder="Select a company" options={companyOptions().map((c) => ({ value: c.id, label: c.name }))} />
+          <RecordPicker type="company" value={companyId || null} onChange={setCompanyId} selectedLabel={companyId === data.contact.companyId ? data.contact.companyName : null} placeholder="Select a company" />
         </Field>
       </div>
     </Modal>

@@ -87,7 +87,7 @@ Until the Mumbai services are approved, everything runs on one machine:
 | --- | --- | --- | --- |
 | MySQL 8.4 (binlog + GTID) | `127.0.0.1:3306`, databases `nexora`, `nexora_test` | managed MySQL 8.4 with PITR | `DB_*` |
 | Redis 7 (sessions, cache, queues) | `127.0.0.1:6379` | managed Redis | `REDIS_*` |
-| S3 | MinIO `127.0.0.1:9000`, bucket `nexora`, `AWS_USE_PATH_STYLE_ENDPOINT=true` | S3 ap-south-1 | `FILESYSTEM_DISK=s3`, `AWS_*` |
+| S3 | MinIO `127.0.0.1:9000`, bucket `nexora-local-files`, `AWS_USE_PATH_STYLE_ENDPOINT=true` | S3 ap-south-1 | `FILESYSTEM_DISK=s3`, `AWS_*` |
 | Mail | `MAIL_MAILER=log` (codes appear in `storage/logs`) or Mailpit | Amazon SES | `MAIL_*` |
 
 Web against the local API:
@@ -117,6 +117,49 @@ env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY php artisan serve
 | Open the admin panel from another IP | set `ADMIN_IP_ALLOWLIST=203.0.113.4,…`; anything else gets 404 |
 | Turn off self-service sign-up | `REGISTRATION_ENABLED=false` |
 | Enable Google sign-in | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (APPROVALS #14); redirect URI `{APP_URL}/auth/google/callback` |
+
+### CRM operations (Phase 3)
+
+**Workers.** Imports, exports and queued bulk changes run on the `redis-long` connection
+(D-084); file checks and export emails on `default`. Horizon runs both. Without Horizon (for
+example on a laptop), start two workers:
+
+```bash
+php artisan queue:work redis --queue=critical,default,low
+php artisan queue:work redis-long --queue=imports,reports --timeout=900
+```
+
+**Files (D-074).** Browsers upload straight to the bucket, so the bucket must accept `PUT`
+from the app's origin, and the web build must allow it in its CSP:
+
+| Where | Setting |
+| --- | --- |
+| Web build | `NEXT_PUBLIC_UPLOAD_ORIGIN` = the bucket's origin (local `http://127.0.0.1:9000`; S3 `https://<bucket>.s3.ap-south-1.amazonaws.com`) |
+| S3 bucket CORS | AllowedOrigins = the app origin(s); AllowedMethods = `PUT`, `GET`; AllowedHeaders = `Content-Type`; MaxAgeSeconds = 3000 |
+| MinIO (local) | allows any origin by default; nothing to set |
+
+Virus scanning: set `CLAMAV_HOST`/`CLAMAV_PORT` to a running clamd (compose service `clamav`).
+`FILES_SCAN_REQUIRED=true` (production default) refuses files when no scanner answers; with
+it off, files are marked "not scanned". If uploads sit in "verifying" for about 30 s per
+attempt, `CLAMAV_HOST` points at a scanner that isn't running: start it or clear the variable
+locally.
+
+**Imports and exports.** Imports take CSV/XLSX up to 50,000 rows, must be previewed before they
+start (D-091), stop creating at the plan's contact limit (D-082), and can be undone for 24 h
+(D-080). Exports are queued and emailed as 24-hour links (D-089), so mail must work: locally
+`MAIL_MAILER=log` (the link appears in `storage/logs/laravel.log`) or Mailpit; production SES
+(APPROVALS #10). A stuck import shows `running`: check `php artisan horizon` / the
+`redis-long` worker, then `failed_jobs`.
+
+**Performance check (spec §16).** On a development or staging database:
+
+```bash
+php scripts/perf/crm-load.php seed      # once: "Load Test Co" with 100k contacts
+php scripts/perf/crm-load.php measure   # p95 per endpoint against the targets
+php scripts/perf/crm-load.php drop      # remove it again
+```
+
+The script refuses to run in production and writes only to the business it creates.
 
 ## 4. API conventions (implemented in Phase 1)
 
@@ -153,8 +196,8 @@ Failure reasons are logged (`Readiness check failed`), never returned.
 | `low` | default | housekeeping | 3 / 60 s | 1 h |
 | `integrations` | integrations | provider calls and webhook processing | 5 / 60 s (backoff 1 m, 5 m, 30 m, 2 h) | 5 min |
 | `automations` | automations | automation runs | 3 / 120 s | 5 min |
-| `reports` | reports | exports, scheduled reports | 3 / 15 min | 30 min |
-| `imports` | reports | CSV/XLSX imports (one per tenant at a time) | 3 / 15 min | 30 min |
+| `reports` | reports (`redis-long`) | exports, scheduled reports (one per business at a time) | 3 / 15 min | 30 min |
+| `imports` | reports (`redis-long`) | CSV/XLSX imports, queued bulk changes (one per business at a time) | 3 / 15 min | 30 min |
 | `pdf` | pdf (max 2 processes) | invoice PDFs via the render worker | 3 / 45 s | 2 min |
 
 Dashboard: `/horizon` (local only until the super-admin guard ships in Phase 2).
@@ -173,6 +216,9 @@ Times are Asia/Kolkata.
 | `queue:prune-failed --hours=720` | 03:10 daily |
 | `queue:prune-batches --hours=168` | 03:20 daily |
 | `sanctum:prune-expired --hours=24` | 03:30 daily |
+| `crm:maintain reassign` (new leads not contacted within their rule's reassign time) | every 5 minutes |
+| `crm:maintain rescore` (lead scores) | 02:40 daily |
+| `crm:maintain purge` (30-day bin, expired files; D-088) | 03:50 daily |
 
 ## 8. Monitoring
 

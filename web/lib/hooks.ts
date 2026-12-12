@@ -18,43 +18,58 @@ export interface QueryResult<T> {
   retry: () => void;
   /** Replace data locally (optimistic updates). */
   setData: (updater: (prev: T | undefined) => T | undefined) => void;
+  /** With `keepPrevious`: a new key is loading while the previous data stays on screen. */
+  fetching: boolean;
+}
+
+export interface QueryOptions {
+  /** When the key changes, keep showing the previous data until the new data arrives (paged lists). */
+  keepPrevious?: boolean;
 }
 
 /**
  * Minimal query hook: runs `fetcher` when `key` changes, refetches silently after any
  * mutation (via the API change subscription) and logs failures to the console only.
  */
-export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult<T> {
+export function useQuery<T>(key: string, fetcher: () => Promise<T>, options: QueryOptions = {}): QueryResult<T> {
   const [data, setDataState] = useState<T | undefined>(undefined);
   const [status, setStatus] = useState<QueryStatus>("loading");
   const [error, setError] = useState<ApiError | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [fetching, setFetching] = useState(false);
   const fetcherRef = useRef(fetcher);
   fetcherRef.current = fetcher;
   const requestId = useRef(0);
+  const hasData = useRef(false);
+  const keepPrevious = !!options.keepPrevious;
 
   const run = useCallback((silent: boolean) => {
     const id = ++requestId.current;
     if (!silent) {
-      setStatus("loading");
+      if (keepPrevious && hasData.current) setFetching(true);
+      else setStatus("loading");
       setError(null);
     }
     fetcherRef
       .current()
       .then((result) => {
         if (id !== requestId.current) return;
+        hasData.current = true;
         setDataState(result);
         setStatus("success");
         setError(null);
+        setFetching(false);
       })
       .catch((err: unknown) => {
         if (id !== requestId.current) return;
         console.error(`[nexora] query "${key}" failed`, err);
+        setFetching(false);
         if (silent) return;
+        hasData.current = false;
         setError(err instanceof ApiError ? err : new ApiError(String(err)));
         setStatus("error");
       });
-  }, [key]);
+  }, [key, keepPrevious]);
 
   useEffect(() => {
     run(false);
@@ -66,7 +81,7 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>): QueryResult
   const retry = useCallback(() => setAttempt((a) => a + 1), []);
   const setData = useCallback((updater: (prev: T | undefined) => T | undefined) => setDataState(updater), []);
 
-  return { data, status, error, showSkeleton, retry, setData };
+  return { data, status, error, showSkeleton, retry, setData, fetching };
 }
 
 /** Returns true only after `active` has been true for `delay` ms. */

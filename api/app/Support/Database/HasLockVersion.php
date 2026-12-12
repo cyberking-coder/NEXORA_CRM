@@ -17,6 +17,16 @@ use Illuminate\Support\Facades\DB;
  */
 trait HasLockVersion
 {
+    /** New records start at version 1 in memory too, so a create response carries it. */
+    public static function bootHasLockVersion(): void
+    {
+        static::creating(static function (Model $model): void {
+            if ($model->getAttribute('lock_version') === null) {
+                $model->setAttribute('lock_version', 1);
+            }
+        });
+    }
+
     /**
      * Applies the attributes if the stored version still matches, and bumps the version.
      *

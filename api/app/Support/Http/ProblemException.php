@@ -15,6 +15,7 @@ class ProblemException extends RuntimeException
     /**
      * @param  array<string, list<string>>|null  $errors
      * @param  array<string, string>  $headers
+     * @param  array<string, mixed>  $extensions  extra members of the problem body
      */
     public function __construct(
         public readonly int $status,
@@ -23,6 +24,7 @@ class ProblemException extends RuntimeException
         ?string $detail = null,
         public readonly ?array $errors = null,
         public readonly array $headers = [],
+        public readonly array $extensions = [],
     ) {
         parent::__construct($detail ?? '');
     }

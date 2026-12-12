@@ -15,7 +15,7 @@ export interface TeamMember {
 export const CONTACT_STATUSES = ["New", "Contacted", "Qualified", "Proposal", "Customer", "Lost"] as const;
 export type ContactStatus = (typeof CONTACT_STATUSES)[number];
 
-export const LEAD_SOURCES = ["Meta ads", "Google ads", "Website", "WhatsApp", "Referral", "Walk-in", "Import"] as const;
+export const LEAD_SOURCES = ["Meta ads", "Google ads", "Website", "WhatsApp", "Referral", "Walk-in", "Import", "IndiaMART", "Webinar"] as const;
 export type LeadSource = (typeof LEAD_SOURCES)[number];
 
 export interface Company {

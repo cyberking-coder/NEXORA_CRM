@@ -50,18 +50,23 @@ Hosting for this phase: localhost (MySQL 8.4.2, Redis 7, MinIO as S3), D-057.
 - [~] Restore drill on managed MySQL in Mumbai with RTO — waits for hosting approval (APPROVALS #11)
 - [x] Phase 2 report + PR — 2026-12-11
 
-## Phase 3 — CRM and sales on live data
+## Phase 3 — CRM and sales on live data (`phase-3-crm-sales`)
 
-- [ ] Companies, contacts, leads (+ convert), tags, followers, custom fields
-- [ ] Activities / timeline, tasks, notifications, @mentions
-- [ ] Documents (presigned S3, signed URLs 10 min)
-- [ ] Pipelines, configurable stages, deals, fractional position, forecast
-- [ ] Assignment rules, scoring, duplicates + merge, segments, saved views
-- [ ] Import (≤50k, queued) and exports
-- [ ] Search, dashboard aggregate
-- [ ] `lib/api.ts` live bodies for all existing screens; DataTable server mode (if approved)
-- [ ] Contract tests per endpoint; p95 check at 100k contacts
-- [ ] Phase 3 report + PR
+- [x] Companies, contacts, leads (+ convert, merge), tags, followers, custom fields (50 per record type) — 2026-12-12 (2e84067)
+- [x] Activities / timeline, tasks, tickets, notifications, @mentions in notes — 2026-12-12 (2e84067)
+- [x] Files: presigned PUT to S3/MinIO, verify job (size, magic bytes, ClamAV), 10-minute signed downloads — 2026-12-12 (2e84067)
+- [x] Pipelines with configurable stages (≤ 12), deals, fractional position (D-006), forecast — 2026-12-12 (2e84067)
+- [x] Assignment rules (round-robin, load, named user; IST working hours), lead scoring, duplicate check + merge — 2026-12-12 (2e84067)
+- [~] Segments and saved views: tables only; the API and screens move to a later phase (D-079)
+- [x] Import (≤ 50k rows; upload → mapping → preview → queued run → report → 24 h undo; plan contact limit) and queued exports emailed as 24 h links — 2026-12-12 (2e84067, 4e80eaf)
+- [x] Bulk changes (inline ≤ 500, queued above) with server undo — 2026-12-12 (2e84067)
+- [x] Search (FULLTEXT ngram) and record lookups, dashboard aggregate (cached, gated per section) — 2026-12-12 (2e84067)
+- [x] Live bodies for Dashboard, Contacts, Contact detail, Companies, Pipeline, Tasks, search and notifications; DataTable server mode (D-023); record picker; import wizard — 2026-12-12 (2422b00, 155a833)
+- [x] Request pressure fixes found by the live E2E: batched refresh, shared in-flight reads, 429 retry for reads, cached completed tasks — 2026-12-12 (6f54e95, 79697f3)
+- [x] API tests: 378 passed (6,865 assertions); success, validation, permission and cross-tenant 404 per endpoint; Larastan level 8; Pint — 2026-12-12
+- [x] p95 check at 100k contacts (`scripts/perf/crm-load.php`) — 2026-12-12
+- [x] Live end-to-end run on localhost (14 steps, 1440 and 390, 0 axe violations, no console errors or 429s); QA matrix 80/80 in sample mode — 2026-12-12
+- [x] Phase 3 report + PR — 2026-12-12 (https://github.com/cyberking-coder/NEXORA_CRM/pull/3)
 
 ## Phase 4 — Finance (India GST)
 

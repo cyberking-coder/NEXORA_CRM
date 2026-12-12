@@ -1,11 +1,11 @@
 "use client";
 
-import type { ColumnDef } from "@tanstack/react-table";
+import type { ColumnDef, SortingState } from "@tanstack/react-table";
 import { Building2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo } from "react";
-import { listCompanies, type CompanyRow } from "@/lib/api";
+import { useEffect, useMemo, useState } from "react";
+import { queryCompanies, type CompanyRow } from "@/lib/api";
 import { formatCount, formatIdentifier, formatINR, formatINRCompact } from "@/lib/format";
 import { useQuery, useUrlState, useViewport } from "@/lib/hooks";
 import { pluralize } from "@/lib/utils";
@@ -20,18 +20,25 @@ import { EmptyState, ErrorState, FilteredEmpty } from "@/components/ui/states";
 
 /** Companies: every account with its contacts, open pipeline and outstanding balance. */
 export function CompaniesView() {
-  const q = useQuery("companies", listCompanies);
   const url = useUrlState();
   const router = useRouter();
   const viewport = useViewport();
   const search = url.get("q") ?? "";
   const highlight = url.get("highlight");
 
-  const rows = useMemo(() => {
-    const s = search.trim().toLowerCase();
-    return (q.data ?? []).filter((c) => (highlight ? c.id === highlight : true) && (!s || `${c.name} ${c.city} ${c.industry} ${c.gstin}`.toLowerCase().includes(s)));
-  }, [q.data, search, highlight]);
-  const focused = highlight ? q.data?.find((c) => c.id === highlight) : undefined;
+  // The server filters, sorts and pages (D-023).
+  const [paging, setPaging] = useState({ pageIndex: 0, pageSize: 25 });
+  const [sorting, setSorting] = useState<SortingState>([]);
+  useEffect(() => setPaging((p) => ({ ...p, pageIndex: 0 })), [search, highlight]);
+  const companyQuery = { q: search, highlight, page: paging.pageIndex, pageSize: paging.pageSize, sort: sorting[0] ?? null };
+  const q = useQuery(`companies:${JSON.stringify(companyQuery)}`, () => queryCompanies(companyQuery), { keepPrevious: true });
+  const filtered = !!(search.trim() || highlight);
+  // The header counts every company, so it keeps the last unfiltered total.
+  const [allCount, setAllCount] = useState<number | null>(null);
+  useEffect(() => {
+    if (q.data && !filtered) setAllCount(q.data.total);
+  }, [q.data, filtered]);
+  const focused = highlight ? q.data?.rows.find((c) => c.id === highlight) : undefined;
 
   const columns = useMemo<ColumnDef<CompanyRow, unknown>[]>(
     () => [
@@ -60,7 +67,7 @@ export function CompaniesView() {
 
   return (
     <div className="mx-auto max-w-content">
-      <PageHeader title="Companies" description={q.data ? `${formatCount(q.data.length)} ${pluralize(q.data.length, "company", "companies")}` : "Accounts your contacts belong to."} />
+      <PageHeader title="Companies" description={allCount !== null ? `${formatCount(allCount)} ${pluralize(allCount, "company", "companies")}` : "Accounts your contacts belong to."} />
       <Card>
         <div className="flex flex-wrap items-center gap-2 p-4 sm:px-5">
           <SearchInput className="w-full sm:w-80" value={search} onSearch={(v) => url.set({ q: v || null })} placeholder="Search companies" label="Search companies" />
@@ -79,16 +86,29 @@ export function CompaniesView() {
           <SkeletonGroup visible={q.showSkeleton} label="Loading companies">
             <TableSkeleton rows={10} columns={6} />
           </SkeletonGroup>
-        ) : q.data.length === 0 ? (
+        ) : q.data.total === 0 && !filtered ? (
           <EmptyState icon={Building2} title="No companies yet" description="Companies are added when you create a contact with a company name." />
         ) : (
           <DataTable
-            data={rows}
+            data={q.data.rows}
             columns={columns}
             getRowId={(c) => c.id}
             caption="Companies"
             onRowClick={(c) => router.push(`/contacts?company=${c.id}`)}
             resetKey={`${search}|${highlight}`}
+            server={{
+              total: q.data.total,
+              pageIndex: paging.pageIndex,
+              pageSize: paging.pageSize,
+              sorting,
+              loading: q.fetching,
+              onPageChange: (pageIndex) => setPaging((p) => ({ ...p, pageIndex })),
+              onPageSizeChange: (pageSize) => setPaging({ pageIndex: 0, pageSize }),
+              onSortingChange: (next) => {
+                setSorting(next);
+                setPaging((p) => ({ ...p, pageIndex: 0 }));
+              },
+            }}
             isMobile={viewport === "mobile"}
             mobileCard={(c) => (
               <MobileRowCard
